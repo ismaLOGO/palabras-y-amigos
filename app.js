@@ -12,17 +12,66 @@ const pick=a=>a[Math.random()*a.length|0];
 /* ---------- 1. PICTOGRAFIADO (pictograma + palabra + color Fitzgerald) ---------- */
 const FW=new Set('el la los las un una unos unas de del al a en con por para mi tu su sus mis se me te le lo les nos'.split(' '));
 const norm=w=>w.toLowerCase().replace(/[¿?¡!.,;:«»"…]/g,'').trim();
-function cards(text){const out=[];let pre=[];
- for(const raw of String(text).split(/\s+/).filter(Boolean)){const k=norm(raw);if(!k)continue;
-  if(FW.has(k)){pre.push(raw);continue}out.push({label:[...pre,raw].join(' ').replace(/_/g,' '),key:k});pre=[]}
- pre.forEach(r=>out.push({label:r,key:norm(r)}));return out}
+function cards(text,lg){lg=lg||lang();const {toks,G}=groups(T(text,lg),lg);
+ return G.map(g=>({label:g.ix.map(i=>toks[i]).join(' ').replace(/_/g,' '),key:g.key}))}
 const FZ={p:'Personas',n:'Nombres',v:'Verbos',d:'Descriptivos',s:'Social',m:'Miscelánea'};
 function card(c,sz=''){if(c.key==='___')return`<span class="pc gapc ${sz}"><span class="im">?</span><b>&nbsp;</b></span>`;
- const L=LEX[c.key],ph=photo(c.key),src=ph||(L?(L[2]||`p/${L[0]}.png`):'');
+ const L=LEX[c.key],ph=photo(c.key),src=ph||(L&&!(c.key==='y'&&lang()!=='es')?(L[2]||`p/${L[0]}.png`):'');
  const ln=Math.max(4,...String(c.label).split(/\s+/).map(w=>w.length));
  return`<span class="pc f-${L?L[1]:'m'} ${sz}" style="--L:${ln}"><span class="im">${src?`<img src="${src}" alt="">`:''}</span><b>${esc(c.label)}</b></span>`}
 const strip=(t,sz='md')=>`<span class="strip">${cards(t).map(c=>card(c,sz)).join('')}</span>`;
-const say=t=>String(t||'').replace(/_/g,' ');
+const say=t=>String(T(t)||'').replace(/_/g,' ');
+const lang=()=>{const p=prof();return p&&LANGS[p.set.lang]?p.set.lang:'es'};
+/* ---------- 1b. IDIOMAS (castellano, inglés, catalán, euskera) ---------- */
+const LANGS={es:'Castellano',en:'English',ca:'Català',eu:'Euskara'},LI={en:0,ca:1,eu:2};
+const VOX={es:[/^es[-_]ES/i,/^es/i],en:[/^en[-_]GB/i,/^en[-_]US/i,/^en/i],ca:[/^ca/i],eu:[/^eu/i]};
+const TAG={es:'es-ES',en:'en-GB',ca:'ca-ES',eu:'eu-ES'};
+const FWL={es:FW,
+ en:new Set('the a an of to in on at with for by from my your his her its their our do does did'.split(' ')),
+ ca:new Set("el la els les un una uns unes de del dels a al als en amb per pel pels es em et li ens us hi ho n' l' d' s' m' t'".split(' ')),
+ eu:new Set('bat batek bati batekin dira dute ditu dugu dituzu naiz zara gara zait zaizu zaio zaie zaizkit dio diot dizut didazu dizute diote zen nintzen ari dabil'.split(' '))};
+const EUAUX=new Set('da du dut duzu ditut dago daude dauka daukat dator'.split(' '));
+const DICT={en:{},ca:{},eu:{}},REV={en:{},ca:{},eu:{}},PL={};
+for(const lg in I18N.O||{})Object.assign(REV[lg],I18N.O[lg]);
+{const CO='pndvsm',ks=Object.keys(I18N.L).sort((a,b)=>CO.indexOf((LEX[a]||'')[1])-CO.indexOf((LEX[b]||'')[1]));
+ for(const pass of [0,1])for(const k of ks)I18N.L[k].forEach((v,i)=>{const lg=['en','ca','eu'][i],al=String(v).split('|');DICT[lg][k]=al[0];
+  (pass?al.slice(1):al.slice(0,1)).forEach(a=>{a=a.toLowerCase();if(a&&!(a in REV[lg]))REV[lg][a]=k})})}
+for(const k in I18N.P)PL[k.toLowerCase()]=I18N.P[k];
+const EUS=['arekin','rekin','ekin','etatik','tatik','etan','aren','ren','rik','ean','tik','ari','ri','era','ra','ko','ak','ek','an','ik','a','k','n'];
+function revKey(k,lg){if(lg==='es')return LEX[k]?k:null;const R=REV[lg];if(R[k])return R[k];
+ if(lg==='ca'){const m=k.match(/^(?:l|d|s|m|t|n)['’](.+)$/);if(m&&R[m[1]])return R[m[1]];const h=k.replace(/-(se|s|la|les|lo|los|me|te|hi|ho|ne|n)$/,'');if(R[h])return R[h]}
+ if(lg==='en'){if(k.endsWith("'s")&&R[k.slice(0,-2)])return R[k.slice(0,-2)];if(k.endsWith('s')&&R[k.slice(0,-1)])return R[k.slice(0,-1)];if(k.endsWith('es')&&R[k.slice(0,-2)])return R[k.slice(0,-2)]}
+ if(lg==='eu'){if(R[k+'a'])return R[k+'a'];if(/r$/.test(k)&&R[k+'ra'])return R[k+'ra'];for(const s of EUS)if(k.length>s.length+2&&k.endsWith(s)){const b=k.slice(0,-s.length);if(R[b])return R[b];if(R[b+'a'])return R[b+'a']}}
+ return null}
+/* Agrupa las palabras de un texto en tarjetas: cada palabra con pictograma es una tarjeta; artículos, auxiliares y
+   palabras sin pictograma se unen a la tarjeta vecina (delante en castellano, inglés y catalán; detrás en euskera). */
+function groups(text,lg){const toks=String(text).split(/\s+/).filter(Boolean),G=[];let pre=[];
+ toks.forEach((raw,i)=>{const k=norm(raw);if(!k)return;
+  if(lg==='es'){if(FW.has(k)){pre.push(i);return}G.push({ix:[...pre,i],key:k});pre=[];return}
+  const prevV=G.length&&!pre.length&&(LEX[G[G.length-1].key]||[])[1]==='v';
+  const key=FWL[lg].has(k)||(lg==='eu'&&EUAUX.has(k)&&prevV)?null:revKey(k,lg);
+  if(key===null){if(lg==='eu'&&G.length&&!pre.length){G[G.length-1].ix.push(i);return}pre.push(i);return}
+  G.push({ix:[...pre,i],key});pre=[]});
+ if(pre.length){if(lg==='es')pre.forEach(i=>G.push({ix:[i],key:norm(toks[i])}));else if(G.length)G[G.length-1].ix.push(...pre);else G.push({ix:pre,key:norm(toks[pre[0]])})}
+ return{toks,G}}
+const RAW='\u0001';/* texto ya traducido: no se vuelve a traducir */
+const SHP={en:{círculo:'circle',cuadrado:'square',triángulo:'triangle',estrella:'star'},ca:{círculo:'cercle',cuadrado:'quadrat',triángulo:'triangle',estrella:'estrella'},eu:{círculo:'zirkulu',cuadrado:'karratu',triángulo:'triangelu',estrella:'izar'}};
+const COL={en:{rojo:'red',azul:'blue',amarillo:'yellow',verde:'green',naranja:'orange',morado:'purple'},ca:{rojo:'vermell',azul:'blau',amarillo:'groc',verde:'verd',naranja:'taronja',morado:'lila'},caf:{rojo:'vermella',azul:'blava',amarillo:'groga',verde:'verda',naranja:'taronja',morado:'lila'},eu:{rojo:'gorri',azul:'urdin',amarillo:'hori',verde:'berde',naranja:'laranja',morado:'more'}};
+const UNF={roja:'rojo',amarilla:'amarillo',morada:'morado'};
+function shapeT(sh,c,sz,lg){c=UNF[c]||c;const big=sz==='grande',f=sh==='estrella';
+ if(lg==='en')return(sz?(big?'big ':'small '):'')+COL.en[c]+' '+SHP.en[sh];
+ if(lg==='ca')return SHP.ca[sh]+' '+COL[f?'caf':'ca'][c]+(sz?(big?' gran':f?' petita':' petit'):'');
+ return SHP.eu[sh]+' '+COL.eu[c]+(sz?(big?' handia':' txikia'):'a')}
+function T(s,lg){if(s==null||s==='')return s;s=String(s);if(s.includes(RAW))return s.replace(/\u0001/g,'');lg=lg||lang();if(lg==='es')return s;const i=LI[lg];
+ const P=I18N.P[s]||PL[s.toLowerCase()];if(P)return P[i];let m;
+ if((m=s.match(/^(círculo|cuadrado|triángulo|estrella) (rojo|roja|azul|amarillo|amarilla|verde|naranja|morado|morada)(?: (grande|pequeño|pequeña))?$/)))return shapeT(m[1],m[2],m[3],lg);
+ if((m=s.match(/^Hola, (.+)\. Elige un juego\.$/)))return[`Hello, ${m[1]}. Choose a game.`,`Hola, ${m[1]}. Tria un joc.`,`Kaixo, ${m[1]}. Aukeratu joko bat.`][i];
+ if((m=s.match(/^(.+)\. Elige\.$/)))return T(m[1],lg)+['. Choose.','. Tria.','. Aukeratu.'][i];
+ if((m=s.match(/^toca (.+)$/)))return['touch ','toca ','ukitu '][i]+T(m[1],lg);
+ if((m=s.match(/^¿qué usas para (.+)\?$/)))return[`what do you use to ${T(m[1],lg)}?`,`què fas servir per ${T(m[1],lg)}?`,`${T(m[1],lg)}: zer erabiltzen duzu?`][i];
+ if((m=s.match(/^ordena (.+)$/)))return['put in order: ','ordena: ','ordenatu: '][i]+T(m[1],lg);
+ return s.split(/(\s+)/).map(w=>{const mm=w.match(/^([¿¡«"]*)(.*?)([?!.,;:»"…]*)$/);if(!mm||!mm[2])return w;const k=mm[2].toLowerCase();
+  const t=k in DICT[lg]?DICT[lg][k]:null;return t==null?w:mm[1]+(mm[2][0]!==k[0]?t.charAt(0).toUpperCase()+t.slice(1):t)+mm[3]}).join('')}
 
 /* ---------- 2. PERSONAJES ---------- */
 function ch(id,mood='calm',cls=''){
@@ -67,7 +116,8 @@ function photo(k){if(!k||!PH[k])return null;const p=prof();return p&&p.set.img==
 
 /* ---------- 4. VOZ Y SONIDO ---------- */
 const hasTTS='speechSynthesis' in window;let voice=null;
-function pickVoice(){if(!hasTTS)return;const vs=speechSynthesis.getVoices();voice=vs.find(v=>/es[-_]ES/i.test(v.lang))||vs.find(v=>/^es/i.test(v.lang))||null}
+const VC={};function pickVoice(){if(!hasTTS)return;const vs=speechSynthesis.getVoices();for(const lg in VOX){VC[lg]=null;for(const re of VOX[lg]){const v=vs.find(x=>re.test(x.lang));if(v){VC[lg]=v;break}}}voice=VC.es}
+const hasVoice=lg=>!!VC[lg];
 if(hasTTS){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
 const clean=t=>say(t).replace(/\p{Extended_Pictographic}|️|‍/gu,'').replace(/_{2,}|…/g,' … ').replace(/[«»]/g,'').replace(/\s+/g,' ').trim();
 /* Voz sincronizada con los pictogramas: cada tarjeta se resalta mientras se dice.
@@ -77,20 +127,17 @@ function hlClear(){hlT.forEach(clearTimeout);hlT=[];if(hlOn){hlOn.classList.remo
 function hlSet(el){if(hlOn===el)return;if(hlOn)hlOn.classList.remove('talk');hlOn=el;if(el)el.classList.add('talk')}
 function speakPlan(parts){let txt='';const marks=[];
  for(const [t0,el,nc] of parts){if(!t0)continue;const pcs=el?[...el.querySelectorAll('.pc')]:[];let ci=0,pend=null,fws=[];
-  const toks=String(t0).split(/\s+/).filter(Boolean);
-  for(const raw of toks){const sp=raw==='___'||/^_{2,}/.test(raw)?'…':raw.replace(/_/g,' ').replace(/\p{Extended_Pictographic}|️|‍|[«»]/gu,'');
-   const k=norm(raw);if(txt&&!txt.endsWith(' '))txt+=' ';const st=txt.length;txt+=sp;
-   if(!k)continue;
-   if(FW.has(k)){if(pend===null)pend=st;fws.push(st);continue}
-   marks.push({at:pend??st,el:pcs[ci++]||null});pend=null;fws=[]}
-  fws.forEach(f=>marks.push({at:f,el:pcs[ci++]||null}));
+  const lg=lang(),{toks,G}=groups(T(t0,lg),lg),st=[];
+  toks.forEach((raw,i)=>{const sp=raw==='___'||/^_{2,}/.test(raw)?'…':raw.replace(/_/g,' ').replace(/\p{Extended_Pictographic}|️|‍|[«»]/gu,'');
+   if(txt&&!txt.endsWith(' '))txt+=' ';st[i]=txt.length;txt+=sp});
+  G.forEach(g=>marks.push({at:st[g.ix[0]],el:pcs[ci++]||null}));
   if(!nc&&t0!=='o'&&!/[.?!,]$/.test(txt))txt+=',';}
  return{txt,marks}}
 function speak(parts){hlClear();if(!parts)return;if(typeof parts==='string')parts=[[parts,null]];
  if(window.__spy)window.__spy(parts,speakPlan,hlSet);
  const P=speakPlan(parts);if(!P.txt.trim())return;
  if(!hasTTS)return;
- try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(P.txt);u.lang='es-ES';if(voice)u.voice=voice;const rate=prof()?.set.rate||.9;u.rate=rate;
+ try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(P.txt);const lg=lang();u.lang=TAG[lg];const vv=VC[lg]||(lg==='es'?voice:null);if(vv)u.voice=vv;const rate=prof()?.set.rate||.9;u.rate=rate;
   const M=P.marks.filter(m=>m.el);let gotB=false;
   const at=i=>{let el=null;for(const m of M){if(m.at<=i)el=m.el;else break}return el};
   u.onboundary=e=>{if(e.name&&e.name!=='word')return;if(!gotB){gotB=true;hlT.forEach(clearTimeout);hlT=[]}hlSet(at(e.charIndex))};
@@ -215,13 +262,13 @@ function vProfiles(){setAccent();repText='¿Quién va a jugar? Toca tu nombre.';
  nav({back:null,next:null})}
 function vHome(){const p=prof();if(!p)return go('profiles');setAccent();repText=`Hola, ${p.name}. Elige un juego.`;
  app.innerHTML=`<div class="hello">${ch(p.ch,'happy')}<div><h1>${esc(p.name)}</h1></div></div>
- <div class="grid">${AREAS.map(a=>`<button class="card area scan" style="--c:${a.c}" data-a="${a.id}" aria-label="${a.t}">${card({key:a.k,label:a.t},'lg')}<span class="dots" aria-label="Nivel ${p.lv[a.id]}">${[1,2,3].map(i=>`<i class="${i<=p.lv[a.id]?'on':''}"></i>`).join('')}</span></button>`).join('')}
+ <div class="grid">${AREAS.map(a=>`<button class="card area scan" style="--c:${a.c}" data-a="${a.id}" aria-label="${a.t}">${card({key:a.k,label:T(a.t)},'lg')}<span class="dots" aria-label="Nivel ${p.lv[a.id]}">${[1,2,3].map(i=>`<i class="${i<=p.lv[a.id]?'on':''}"></i>`).join('')}</span></button>`).join('')}
  <button class="card scan" data-al="1" aria-label="Mis pegatinas"><span class="emo" style="font-size:64px">🌟</span><b>${p.stk.length}</b></button></div>`;
  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{speak([[AREAS.find(a=>a.id===b.dataset.a).t,null]]);go('area',b.dataset.a)});$('[data-al]').onclick=()=>go('album');
  nav({back:()=>go('profiles'),next:null})}
 function vArea(){const a=AREAS.find(x=>x.id===curArea),p=prof();setAccent(a.c);repText=`${a.t}. Elige.`;
- app.innerHTML=`<div class="hello">${ch(a.ch,'calm')}<div>${card({key:a.k,label:a.t},'md')}</div></div>
- <div class="grid">${ACTS[a.id].map(x=>`<button class="card scan" data-x="${x.id}" style="--c:${a.c}" aria-label="${esc(x.t)}">${card({key:x.k,label:x.t},'lg')}</button>`).join('')}</div>`;
+ app.innerHTML=`<div class="hello">${ch(a.ch,'calm')}<div>${card({key:a.k,label:T(a.t)},'md')}</div></div>
+ <div class="grid">${ACTS[a.id].map(x=>`<button class="card scan" data-x="${x.id}" style="--c:${a.c}" aria-label="${esc(x.t)}">${card({key:x.k,label:T(x.t)},'lg')}</button>`).join('')}</div>`;
  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{speak([[ACTS[a.id].find(x=>x.id===b.dataset.x).t,null]]);start(a.id,b.dataset.x)});
  nav({back:()=>go('home'),next:null})}
 function vAlbum(){const p=prof();setAccent('#E8771A');const n=p.stk.length;repText='Tus pegatinas.';
@@ -234,7 +281,7 @@ function vAlbum(){const p=prof();setAccent('#E8771A');const n=p.stk.length;repTe
  nav({back:()=>go('home'),next:null})}
 let bankCat='comida';
 function vBank(){setAccent(AREAS[0].c);repText='Toca y escucha.';
- app.innerHTML=`<div class="tabs">${Object.keys(CATS).map(c=>`<button class="scan ${c===bankCat?'sel':''}" data-k="${c}" aria-label="${CATS[c]}">${card({key:CATS[c],label:CATS[c]},'sm')}</button>`).join('')}</div>
+ app.innerHTML=`<div class="tabs">${Object.keys(CATS).map(c=>`<button class="scan ${c===bankCat?'sel':''}" data-k="${c}" aria-label="${CATS[c]}">${card({key:CATS[c],label:T(CATS[c])},'sm')}</button>`).join('')}</div>
  <div class="objs">${OB.filter(o=>o.cat===bankCat).map(o=>`<button class="opt scan" data-w="${esc(o.w)}">${strip(o.w,'lg')}</button>`).join('')}</div>`;
  app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{bankCat=b.dataset.k;speak(CATS[bankCat]);render()});
  app.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{app.querySelectorAll('.objs .on').forEach(x=>x.classList.remove('on'));b.classList.add('on');speak(b.dataset.w)});
@@ -258,7 +305,7 @@ function optHTML(o,n){if(typeof o==='string'){const c=cards(o).length;return str
 function vPlay(){const it=S.items[S.i],a=AREAS.find(z=>z.id===S.a),p=prof();setAccent(a.c);
  if(!it){app.innerHTML='<p>No hay ítems en este nivel.</p>';return nav({back:()=>go('area',S.a)})}
  S.sup=S.boost>0?1:S.lvl;S.tries=0;S.solved=false;S.first=true;
- const head=`<div class="prog"><span class="t">${card({key:S.act.k,label:S.act.t},'xs')}<span class="lvl" aria-label="Nivel ${S.lvl}">${[1,2,3].map(i=>`<i class="${i<=S.lvl?'on':''}"></i>`).join('')}</span></span><span class="pd" aria-label="${S.i+1} de ${S.items.length}">${S.items.map((_,i)=>`<i class="${i<S.i?'done':i===S.i?'cur':''}"></i>`).join('')}</span></div>`;
+ const head=`<div class="prog"><span class="t">${card({key:S.act.k,label:T(S.act.t)},'xs')}<span class="lvl" aria-label="Nivel ${S.lvl}">${[1,2,3].map(i=>`<i class="${i<=S.lvl?'on':''}"></i>`).join('')}</span></span><span class="pd" aria-label="${S.i+1} de ${S.items.length}">${S.items.map((_,i)=>`<i class="${i<S.i?'done':i===S.i?'cur':''}"></i>`).join('')}</span></div>`;
  ({order:playOrder,build:playBuild}[S.act.type]||playChoice)(it,head,a,p);
  const bb=app.querySelector('.bub');if(bb){bb.classList.add('tap');bb.onclick=()=>NAV.rep&&NAV.rep()}
  nav({back:()=>go('area',S.a),next:null,keep:1});
@@ -268,7 +315,7 @@ function sceneHTML(sc){if(!sc)return'';
  if(sc.k)return`<div class="scn">${strip(sc.k,'xl')}</div>`;
  if(sc.c)return`<div class="scn">${strip(sc.c,'md')}</div>`;
  if(sc.p)return`<div class="scn"><div class="pan">${sc.p.map((x,i)=>`<figure><span class="n">${i+1}</span>${strip(x,'sm')}</figure>`).join('<span class="arr" aria-hidden="true">➜</span>')}</div></div>`;
- if(sc.d)return`<div class="scn"><div class="dlg">${sc.d.map((x,i)=>`<div class="say ${i%2?'r':'l'}">${card({key:x[0],label:x[0]},'sm')}<div class="sb">${x[1]==='…'?'<span class="dots3">…</span>':strip(x[1],'sm')}</div></div>`).join('')}</div></div>`;
+ if(sc.d)return`<div class="scn"><div class="dlg">${sc.d.map((x,i)=>`<div class="say ${i%2?'r':'l'}">${card({key:x[0],label:T(x[0])},'sm')}<div class="sb">${x[1]==='…'?'<span class="dots3">…</span>':strip(x[1],'sm')}</div></div>`).join('')}</div></div>`;
  if(sc.s)return`<div class="scn">${strip(sc.s,'md')}</div>`;
  return''}
 function sceneParts(sc){const r=app.querySelector('.scn');if(!sc||!r)return[];
@@ -292,23 +339,27 @@ function playChoice(it,head,a,p){
 function answer(i,b,it,a){if(S.solved||b.disabled)return;const x=S.opts[i];
  if(x.ok){b.classList.add('ok');app.querySelectorAll('.opt').forEach(y=>{if(y!==b)y.disabled=true});win(it,a,lab(x.o),b)}
  else{b.classList.add('no');b.disabled=true;miss(a,lab(x.o),b);if(S.tries>=2)hint()}}
-function hint(){const k=S.opts.findIndex(x=>x.ok),c=app.querySelector(`[data-o="${k}"]`);c.classList.add('hint');$('#fb').textContent='Es esta. Tócala.';speak([['Mira.',null],[lab(S.opts[k].o),c],['Tócala.',null]])}
+function hint(){const k=S.opts.findIndex(x=>x.ok),c=app.querySelector(`[data-o="${k}"]`);c.classList.add('hint');$('#fb').textContent=T('Es esta. Tócala.');speak([['Mira.',null],[lab(S.opts[k].o),c],['Tócala.',null]])}
 function face(mood,a){const s=app.querySelector('.prompt svg.ch');if(s)s.outerHTML=ch(a.ch,mood)}
-function goBtn(label,key,fn,id){const b=document.createElement('button');b.className='opt scan gobtn';b.id=id||'bGo';b.setAttribute('aria-label',label);b.innerHTML=card({key,label},'lg');b.onclick=fn;return b}
+function goBtn(label,key,fn,id){const b=document.createElement('button');b.className='opt scan gobtn';b.id=id||'bGo';b.setAttribute('aria-label',label);b.innerHTML=card({key,label:T(label)},'lg');b.onclick=fn;return b}
 function win(it,a,said,el){S.solved=true;if(S.first)record(true);S.first=false;if(S.boost>0)S.boost--;
- face('happy',a);sfx(true);const ph=pick(OKP),fb=$('#fb');fb.className='fb';fb.textContent=ph;
+ face('happy',a);sfx(true);const ph=pick(OKP),fb=$('#fb');fb.className='fb';fb.textContent=T(ph);
  speak(Array.isArray(said)?[...said,[ph,null]]:[[said,el||null],[ph,null]]);
  nav({back:()=>go('area',S.a),next:nextItem,go:true,keep:1});
  const row=document.createElement('div');row.className='gorow';row.appendChild(goBtn('siguiente','siguiente',nextItem));app.appendChild(row);
  setTimeout(()=>{scanFocus($('#bGo'));if(acc()!=='barrido')row.scrollIntoView({block:'nearest',behavior:'smooth'})},80)}
-function miss(a,said,el){if(S.first){record(false);S.first=false}S.tries++;face('calm',a);sfx(false);const t=pick(NOP),fb=$('#fb');fb.className='fb calm';fb.textContent=t;speak([[said,el||null],[t,null]])}
+function miss(a,said,el){if(S.first){record(false);S.first=false}S.tries++;face('calm',a);sfx(false);const t=pick(NOP),fb=$('#fb');fb.className='fb calm';fb.textContent=T(t);speak([[said,el||null],[t,null]])}
 function nextItem(){S.i++;if(S.i>=S.items.length)return finish();render()}
 
 /* --- Construye la frase: ¿quién? ¿qué? ¿dónde? ¿cuándo? --- */
 const QW=(s,pl)=>({qui:pl?'¿quiénes están?':'¿quién está?',que:pl?'¿qué hacen?':'¿qué hace?',don:pl?'¿dónde están?':'¿dónde está?',cua:pl?'¿cuándo lo hacen?':'¿cuándo lo hace?'})[s];
 const GI={qui:0,que:1,don:2,cua:3};
 /* frase completa, bien dicha, con los huecos que se usan en el nivel */
-const buildSay=(it,slots)=>slots.map((k,i)=>[it.g&&it.g[GI[k]]?it.g[GI[k]]:it[k],app.querySelectorAll('.bslot .fill')[i]]).map((x,i,a)=>i===a.length-1?[x[0]+'.',x[1]]:[x[0],x[1],1]);
+/* frase completa en el idioma del alumno: orden de las partes (en euskera el verbo va al final) y piezas bien dichas */
+const FORD={eu:['qui','cua','don','que']};
+function fraseG(it,slots){const lg=lang(),ord=(FORD[lg]||['qui','que','don','cua']).filter(k=>slots.includes(k)),F=lg==='es'?null:I18N.F[it.img.replace(/^l\/|\.jpg$/g,'')];
+ return{ord,pieces:ord.map(k=>F&&F[LI[lg]][GI[k]]?RAW+F[LI[lg]][GI[k]]:lg==='es'&&it.g&&it.g[GI[k]]?it.g[GI[k]]:it[k])}}
+const buildSay=(it,slots)=>{const {ord,pieces}=fraseG(it,slots),fl=app.querySelectorAll('.bslot .fill'),ff=app.querySelectorAll('.frasefin .ffp'),el=(k,i)=>ff.length?ff[i]:fl[slots.indexOf(k)];return ord.map((k,i)=>i===ord.length-1?[pieces[i]+'.',el(k,i)]:[pieces[i],el(k,i),1])};
 function playBuild(it,head,a,p){const l=S.sup;
  const slots=['qui','que'];if(l>=2&&it.don)slots.push('don');if(l>=3&&it.cua)slots.push('cua');
  const pools={qui:QUI,que:[...new Set(FR_BUILD.map(x=>x.que))],don:DON,cua:CUA};
@@ -324,20 +375,21 @@ function drawBuild(it,a){const B=S.b;
  bo.className='opts n'+B.opts[B.idx].length;
  bo.innerHTML=B.opts[B.idx].map((o,i)=>`<button class="opt scan" data-bo="${i}" aria-label="${esc(say(o))}">${optHTML(o,B.opts[B.idx].length)}</button>`).join('');
  bo.querySelectorAll('[data-bo]').forEach(b=>b.onclick=()=>{const o=B.opts[B.idx][+b.dataset.bo];
-  if(o===it[s]){speak([[o,b]]);B.idx++;S.tries=0;if(B.idx>=B.slots.length){drawBuild(it,a);const g=B.slots.map(k=>it.g&&it.g[GI[k]]?it.g[GI[k]]:say(it[k])).join(' ');
-   const fin=document.createElement('div');fin.className='frasefin';fin.innerHTML=`<div class="ff">${B.slots.map(k=>`<span class="ffp">${strip(it[k],'lg')}</span>`).join('')}</div><p class="fft">${esc(say(g.charAt(0).toUpperCase()+g.slice(1)))}.</p>`;
-   app.querySelector('.stage').after(fin);win(it,a,B.slots.map((k,i)=>[it.g&&it.g[GI[k]]?it.g[GI[k]]:it[k],fin.querySelectorAll('.ffp')[i],i<B.slots.length-1?1:0]).map((x,i,arr)=>i===arr.length-1?[x[0]+'.',x[1]]:x));fin.scrollIntoView({block:'center',behavior:'smooth'})}else{drawBuild(it,a);setTimeout(()=>NAV.rep&&NAV.rep(),900)}}
+  if(o===it[s]){speak([[o,b]]);B.idx++;S.tries=0;if(B.idx>=B.slots.length){drawBuild(it,a);const {ord,pieces}=fraseG(it,B.slots),g=say(pieces.join(' '));
+   const fin=document.createElement('div');fin.className='frasefin';fin.innerHTML=`<div class="ff">${ord.map((k,i)=>`<span class="ffp">${strip(lang()==='es'?it[k]:pieces[i],'lg')}</span>`).join('')}</div><p class="fft">${esc(g.charAt(0).toUpperCase()+g.slice(1))}.</p>`;
+   app.querySelector('.stage').after(fin);win(it,a,pieces.map((x,i)=>i===pieces.length-1?[x+'.',fin.querySelectorAll('.ffp')[i]]:[x,fin.querySelectorAll('.ffp')[i],1]));fin.scrollIntoView({block:'center',behavior:'smooth'})}else{drawBuild(it,a);setTimeout(()=>NAV.rep&&NAV.rep(),900)}}
   else{b.classList.add('no');b.disabled=true;miss(a,o,b);if(S.tries>=2){const k=B.opts[B.idx].indexOf(it[s]);bo.querySelector(`[data-bo="${k}"]`).classList.add('hint')}}});
  scanReset()}
 
 /* --- Ordenar (arrastrar y soltar o tocar) --- */
-function playOrder(it,head,a,p){const n=it.toks.length;let bank=shuf([...Array(n).keys()]);
+function playOrder(it,head,a,p){const lg=lang(),trT=t=>lg==='es'?t.split(' / '):T(t,lg).split(' / ').map(x=>RAW+x);
+ const ref=trT(it.toks.join(' / ')),alts=it.alt.map(x=>trT(x).join(' / ')),n=ref.length;let bank=shuf([...Array(n).keys()]);
  if(n>1&&bank.every((v,i)=>v===i))bank.push(bank.shift());
- S.ord={toks:it.toks,bank,slots:Array(n).fill(null),fix:Array(n).fill(false),ghost:S.sup===1};
+  S.ord={toks:ref,ref,alts,bank,slots:Array(n).fill(null),fix:Array(n).fill(false),ghost:S.sup===1};
  if(S.sup===2&&n>3){S.ord.slots[0]=0;S.ord.fix[0]=true;S.ord.bank=bank.filter(x=>x!==0)}
  const q=it.q?'ordena '+it.q:'ordena la frase';
  app.innerHTML=`${head}<div class="stage"><div class="prompt">${ch(a.ch,'calm')}${bubble(q)}</div><div><div class="line" id="line"></div><div class="bank" id="bank"></div></div></div>`;
- NAV.rep=()=>speak([[q,qEl()],...(S.sup===1?it.toks.map((t,i)=>[t,app.querySelectorAll('#line .slot')[i]]):[])]);drawOrder(it,a)}
+ NAV.rep=()=>speak([[q,qEl()],...(S.sup===1?S.ord.ref.map((t,i)=>[t,app.querySelectorAll('#line .slot')[i]]):[])]);drawOrder(it,a)}
 const tileH=t=>strip(t,'sm');
 function drawOrder(it,a){const O=S.ord,line=$('#line'),bank=$('#bank');
  line.innerHTML=O.slots.map((v,i)=>v===null?`<div class="slot" data-s="${i}"><span class="num">${i+1}</span>${O.ghost?`<span class="ghost">${tileH(O.toks[i])}</span>`:''}</div>`:`<div class="slot" data-s="${i}"><button class="tile scan ${O.fix[i]?'fix':''}" data-from="s" data-i="${i}" ${O.fix[i]||S.solved?'disabled':''}>${tileH(O.toks[v])}</button></div>`).join('');
@@ -355,9 +407,9 @@ function bindTile(t,it,a){let sx,sy,drag=null,moved=false;const fromBank=t.datas
  t.addEventListener('click',()=>{if(t._skip){t._skip=false;return}place(fromBank,idx,fromBank?undefined:null);after(it,a)})}
 function slotAt(e){const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest('.slot')}
 function after(it,a){const O=S.ord;drawOrder(it,a);if(O.slots.includes(null))return;
- const txt=O.slots.map(v=>O.toks[v]).join(' / '),ok=[it.toks.join(' / '),...it.alt];
+ const txt=O.slots.map(v=>O.toks[v]).join(' / '),ok=[O.ref.join(' / '),...O.alts];
  if(ok.includes(txt)){S.solved=true;O.fix=O.fix.map(()=>true);drawOrder(it,a);win(it,a,O.slots.map(v=>O.toks[v]).join(' '),$('#line'));return}
- miss(a);O.slots=O.slots.map((v,i)=>{if(O.toks[v]===it.toks[i]){O.fix[i]=true;return v}O.bank.push(v);return null});
+ miss(a);O.slots=O.slots.map((v,i)=>{if(O.toks[v]===O.ref[i]){O.fix[i]=true;return v}O.bank.push(v);return null});
  if(S.tries>=2)O.ghost=true;drawOrder(it,a)}
 
 /* --- Fin de ronda y recompensas --- */
@@ -368,7 +420,10 @@ function finish(){const p=prof(),st=stA(p,S.a),n=S.items.length,ok=S.res.filter(
  p.log.unshift({d:today(),a:S.a,x:S.act.id,l:S.lvl,n,ok});p.log=p.log.slice(0,60);save();
  S.end={n,sk,unl,up};view='end';render()}
 function vEnd(){const a=AREAS.find(z=>z.id===S.a),p=prof(),E=S.end;setAccent(a.c);
- const msg=`¡Has terminado! Ganas ${E.n} estrellas y una pegatina.`+(E.unl.length?' Tienes algo nuevo.':'')+(E.up?' '+E.up:'');repText=msg;
+ const lv=E.up?p.lv[S.a]:0,u=E.unl.length,msg=RAW+({es:`¡Has terminado! Ganas ${E.n} estrellas y una pegatina.`+(u?' Tienes algo nuevo.':'')+(lv?` Subes al nivel ${lv}.`:''),
+  en:`You have finished! You win ${E.n} stars and a sticker.`+(u?' You have something new.':'')+(lv?` You go up to level ${lv}.`:''),
+  ca:`Has acabat! Guanyes ${E.n} estrelles i un adhesiu.`+(u?' Tens una cosa nova.':'')+(lv?` Puges al nivell ${lv}.`:''),
+  eu:`Amaitu duzu! ${E.n} izar eta pegatina bat irabazi dituzu.`+(u?' Zerbait berria duzu.':'')+(lv?` ${lv}. mailara igo zara.`:'')})[lang()];repText=msg;
  app.innerHTML=`<div class="end">${ch(p.ch,'happy')}${strip('terminar','lg')}<div class="stars">${Array(E.n).fill(starSVG()).join('')}</div><div class="sticker emo">${E.sk}</div>${E.unl.length?'<p style="font-size:30px;margin:0">🔓</p>':''}${E.up?`<div class="dots big">${[1,2,3].map(i=>`<i class="${i<=p.lv[S.a]?'on':''}"></i>`).join('')}</div>`:''}</div>`;
  sfx(true);speak(msg);nav({back:()=>go('area',S.a),next:()=>start(S.a,S.act.id),nextLabel:'Otra vez',go:true});
  const row=document.createElement('div');row.className='gorow';row.appendChild(goBtn('otra vez','otra_vez',()=>start(S.a,S.act.id)));row.appendChild(goBtn('terminar','terminar',()=>go('area',S.a),'bEnd'));app.appendChild(row);scanReset()}
@@ -424,7 +479,7 @@ function textsOf(act){const T=[],w=v=>{if(typeof v==='string')T.push(v);else if(
  if(act.id==='contr')PAIRS.flat().forEach(x=>T.push(x));if(act.id==='tiempo')T.push(...DAYS);
  if(act.id==='build'||act.id==='frase')T.push(...QUI,...DON,...CUA);
  w(act.items||[]);return T}
-function keysOf(act){const m=new Map();for(const t of textsOf(act))for(const c of cards(t))if(c.key!=='___'&&!m.has(c.key))m.set(c.key,c.label);return[...m.entries()]}
+function keysOf(act){const m=new Map();for(const t of textsOf(act))for(const c of cards(t,'es'))if(c.key!=='___'&&!m.has(c.key))m.set(c.key,c.label);return[...m.entries()]}
 function drawPanel(){const p=prof(),S2=p?.set||{};
  const tb=[['alumno','Alumnos'],['niveles','Niveles'],['ajustes','Ajustes'],['progreso','Progreso'],['fotos','Fotos'],['copia','Copia de seguridad']];
  let body='';
@@ -444,6 +499,9 @@ function drawPanel(){const p=prof(),S2=p?.set||{};
   <div class="row">Velocidad de voz <span class="seg">${[[.75,'Lenta'],[.9,'Normal'],[1.05,'Rápida']].map(([v,t])=>`<button class="pb ${S2.rate===v?'sel':''}" data-rate="${v}">${t}</button>`).join('')}</span><button class="pb" id="tVoz">Probar voz</button></div>
   ${hasTTS?'':'<p class="note">Este navegador no ofrece voz sintetizada.</p>'}
   <div class="row">Ítems por ronda <span class="seg">${[4,5,6,8].map(v=>`<button class="pb ${S2.n===v?'sel':''}" data-n="${v}">${v}</button>`).join('')}</span></div>
+  </section><section><h2>Idioma del alumno · ${esc(p.name)}</h2>
+  <div class="row"><span class="seg">${Object.entries(LANGS).map(([v,t])=>`<button class="pb ${lang()===v?'sel':''}" data-lang="${v}">${t}</button>`).join('')}</span></div>
+  <p class="note">Cambia los pictogramas escritos, las preguntas y la voz de las actividades. Este panel sigue en castellano.${hasTTS&&lang()!=='es'&&!hasVoice(lang())?' <b>Este dispositivo no tiene voz instalada para este idioma</b>: se leerá con otra voz. Se puede añadir en los ajustes de voz/texto a voz del sistema.':''} Las traducciones al catalán y al euskera conviene revisarlas con un hablante nativo.</p>
   </section><section><h2>Acceso · ${esc(p.name)}</h2>
   <div class="row"><span class="seg">${[['tactil','Táctil'],['mirada','Mirada'],['barrido','Barrido con pulsador']].map(([v,t])=>`<button class="pb ${S2.acc===v?'sel':''}" data-acc="${v}">${t}</button>`).join('')}</span></div>
   ${S2.acc==='tactil'?'<p class="note">El alumno toca directamente el pictograma que elige.</p>':''}
@@ -480,8 +538,9 @@ function bindPanel(){const p=prof(),on=(id,ev,f)=>{const el=$(id);if(el)el[ev]=f
  panel.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{p.set.n=+b.dataset.n;save();drawPanel()});
  panel.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{p.set.scanMs=+b.dataset.sm;save();drawPanel()});
  panel.querySelectorAll('[data-dw]').forEach(b=>b.onclick=()=>{p.set.dwellMs=+b.dataset.dw;save();drawPanel()});
+ panel.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{p.set.lang=b.dataset.lang;save();drawPanel()});
  panel.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{p.set.acc=b.dataset.acc;p.set.scan=b.dataset.acc==='barrido';save();drawPanel()});
- on('#tVoz','onclick',()=>speak('Hola. Así suena la voz de las instrucciones.'));
+ on('#tVoz','onclick',()=>speak(RAW+({es:'Hola. Así suena la voz de las instrucciones.',en:'Hello. This is how the instructions sound.',ca:'Hola. Així sona la veu de les instruccions.',eu:'Kaixo. Horrela entzuten da jarraibideen ahotsa.'})[lang()]));
  on('#sImg','onchange',e=>{p.set.img=e.target.checked?'foto':'dibujo';save();drawPanel()});
  on('#fArea','onchange',e=>{fArea=e.target.value;fAct=ACTS[fArea][0].id;drawPanel()});
  on('#fAct','onchange',e=>{fAct=e.target.value;drawPanel()});
