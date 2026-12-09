@@ -18,7 +18,7 @@ function cards(text){const out=[];let pre=[];
  pre.forEach(r=>out.push({label:r,key:norm(r)}));return out}
 const FZ={p:'Personas',n:'Nombres',v:'Verbos',d:'Descriptivos',s:'Social',m:'Miscelánea'};
 function card(c,sz=''){if(c.key==='___')return`<span class="pc gapc ${sz}"><span class="im">?</span><b>&nbsp;</b></span>`;
- const L=LEX[c.key],ph=photo(c.key),src=ph||(L?`p/${L[0]}.png`:'');
+ const L=LEX[c.key],ph=photo(c.key),src=ph||(L?(L[2]||`p/${L[0]}.png`):'');
  const ln=Math.max(4,...String(c.label).split(/\s+/).map(w=>w.length));
  return`<span class="pc f-${L?L[1]:'m'} ${sz}" style="--L:${ln}"><span class="im">${src?`<img src="${src}" alt="">`:''}</span><b>${esc(c.label)}</b></span>`}
 const strip=(t,sz='md')=>`<span class="strip">${cards(t).map(c=>card(c,sz)).join('')}</span>`;
@@ -185,7 +185,18 @@ const CHARS=[{id:'lumi',t:'Lumi',at:0},{id:'bobo',t:'Bobo',at:0},{id:'kiri',t:'K
 /* ---------- 7. INTERFAZ Y NAVEGACIÓN ---------- */
 let NAV={},S=null,view='profiles',curArea=null,sessStars=0,repText='';
 function nav(o){const r=o.keep?NAV.rep:null;NAV=o;if(r)NAV.rep=r;$('#bBack').disabled=!o.back;$('#bNext').disabled=!o.next;$('#bNext').classList.toggle('go',!!o.go);$('#bNext span').textContent=o.nextLabel||'Siguiente'}
-$('#bBack').onclick=()=>NAV.back&&NAV.back();$('#bNext').onclick=()=>NAV.next&&NAV.next();$('#bRep').onclick=()=>NAV.rep?NAV.rep():speak(repText);
+const menu=$('#nav'),menuT=$('#navT');const menuClose=()=>{menu.classList.remove('open');menuT.setAttribute('aria-expanded','false')};
+menuT.onclick=e=>{e.stopPropagation();const o=!menu.classList.contains('open');menu.classList.toggle('open',o);menuT.setAttribute('aria-expanded',String(o))};
+document.addEventListener('pointerdown',e=>{if(menu.classList.contains('open')&&!e.target.closest('#nav,#navT'))menuClose()},true);
+$('#bBack').onclick=()=>{menuClose();NAV.back&&NAV.back()};$('#bNext').onclick=()=>{menuClose();NAV.next&&NAV.next()};$('#bRep').onclick=()=>{menuClose();NAV.rep?NAV.rep():speak(repText)};
+/* Pantalla completa: oculta la cabecera y deja todo el espacio a los pictogramas (si el navegador no la permite, solo compacta) */
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function fsSync(){const on=!!fsEl()||document.body.classList.contains('fsx');document.body.classList.toggle('fs',on);$('#bFs span').textContent=on?'Salir de pantalla completa':'Pantalla completa'}
+$('#bFs').onclick=async()=>{menuClose();const d=document.documentElement;
+ if(fsEl()||document.body.classList.contains('fsx')){document.body.classList.remove('fsx');try{await (document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}
+ else{try{await (d.requestFullscreen||d.webkitRequestFullscreen).call(d)}catch(e){document.body.classList.add('fsx')}if(!fsEl())document.body.classList.add('fsx')}
+ fsSync()};
+document.addEventListener('fullscreenchange',()=>{if(!fsEl())document.body.classList.remove('fsx');fsSync()});document.addEventListener('webkitfullscreenchange',fsSync);
 function setAccent(c){document.documentElement.style.setProperty('--ac',c||'#1C7ED6');document.documentElement.style.setProperty('--acs',`color-mix(in srgb,${c||'#1C7ED6'} 14%,var(--card))`)}
 function header(){const p=prof();$('#who').innerHTML=p?`${ch(p.ch,'calm')}<span>${esc(p.name)}</span>`:'';$('#today').innerHTML=`${starSVG()}<span>${sessStars}</span>`;
  document.body.classList.toggle('calm',!!p?.set.calm);document.body.dataset.bg=p?.bg||'cielo'}
@@ -248,6 +259,7 @@ function vPlay(){const it=S.items[S.i],a=AREAS.find(z=>z.id===S.a),p=prof();setA
  S.sup=S.boost>0?1:S.lvl;S.tries=0;S.solved=false;S.first=true;
  const head=`<div class="prog"><span class="t">${card({key:S.act.k,label:S.act.t},'xs')}<span class="lvl" aria-label="Nivel ${S.lvl}">${[1,2,3].map(i=>`<i class="${i<=S.lvl?'on':''}"></i>`).join('')}</span></span><span class="pd" aria-label="${S.i+1} de ${S.items.length}">${S.items.map((_,i)=>`<i class="${i<S.i?'done':i===S.i?'cur':''}"></i>`).join('')}</span></div>`;
  ({order:playOrder,build:playBuild}[S.act.type]||playChoice)(it,head,a,p);
+ const bb=app.querySelector('.bub');if(bb){bb.classList.add('tap');bb.onclick=()=>NAV.rep&&NAV.rep()}
  nav({back:()=>go('area',S.a),next:null,keep:1});
  if(S.sup===1||p.set.auto)setTimeout(()=>NAV.rep&&NAV.rep(),250)}
 function sceneHTML(sc){if(!sc)return'';
@@ -281,10 +293,13 @@ function answer(i,b,it,a){if(S.solved||b.disabled)return;const x=S.opts[i];
  else{b.classList.add('no');b.disabled=true;miss(a,lab(x.o),b);if(S.tries>=2)hint()}}
 function hint(){const k=S.opts.findIndex(x=>x.ok),c=app.querySelector(`[data-o="${k}"]`);c.classList.add('hint');$('#fb').textContent='Es esta. Tócala.';speak([['Mira.',null],[lab(S.opts[k].o),c],['Tócala.',null]])}
 function face(mood,a){const s=app.querySelector('.prompt svg.ch');if(s)s.outerHTML=ch(a.ch,mood)}
+function goBtn(label,key,fn,id){const b=document.createElement('button');b.className='opt scan gobtn';b.id=id||'bGo';b.setAttribute('aria-label',label);b.innerHTML=card({key,label},'lg');b.onclick=fn;return b}
 function win(it,a,said,el){S.solved=true;if(S.first)record(true);S.first=false;if(S.boost>0)S.boost--;
  face('happy',a);sfx(true);const ph=pick(OKP),fb=$('#fb');fb.className='fb';fb.textContent=ph;
  speak([[said,el||null],[ph,null]]);
- nav({back:()=>go('area',S.a),next:nextItem,go:true,keep:1});setTimeout(()=>scanFocus($('#bNext')),60)}
+ nav({back:()=>go('area',S.a),next:nextItem,go:true,keep:1});
+ const row=document.createElement('div');row.className='gorow';row.appendChild(goBtn('siguiente','siguiente',nextItem));app.appendChild(row);
+ setTimeout(()=>{scanFocus($('#bGo'));if(acc()!=='barrido')row.scrollIntoView({block:'nearest',behavior:'smooth'})},80)}
 function miss(a,said,el){if(S.first){record(false);S.first=false}S.tries++;face('calm',a);sfx(false);const t=pick(NOP),fb=$('#fb');fb.className='fb calm';fb.textContent=t;speak([[said,el||null],[t,null]])}
 function nextItem(){S.i++;if(S.i>=S.items.length)return finish();render()}
 
@@ -349,14 +364,15 @@ function finish(){const p=prof(),st=stA(p,S.a),n=S.items.length,ok=S.res.filter(
 function vEnd(){const a=AREAS.find(z=>z.id===S.a),p=prof(),E=S.end;setAccent(a.c);
  const msg=`¡Has terminado! Ganas ${E.n} estrellas y una pegatina.`+(E.unl.length?' Tienes algo nuevo.':'')+(E.up?' '+E.up:'');repText=msg;
  app.innerHTML=`<div class="end">${ch(p.ch,'happy')}${strip('terminar','lg')}<div class="stars">${Array(E.n).fill(starSVG()).join('')}</div><div class="sticker emo">${E.sk}</div>${E.unl.length?'<p style="font-size:30px;margin:0">🔓</p>':''}${E.up?`<div class="dots big">${[1,2,3].map(i=>`<i class="${i<=p.lv[S.a]?'on':''}"></i>`).join('')}</div>`:''}</div>`;
- sfx(true);speak(msg);nav({back:()=>go('area',S.a),next:()=>start(S.a,S.act.id),nextLabel:'Otra vez',go:true})}
+ sfx(true);speak(msg);nav({back:()=>go('area',S.a),next:()=>start(S.a,S.act.id),nextLabel:'Otra vez',go:true});
+ const row=document.createElement('div');row.className='gorow';row.appendChild(goBtn('otra vez','otra_vez',()=>start(S.a,S.act.id)));row.appendChild(goBtn('terminar','terminar',()=>go('area',S.a),'bEnd'));app.appendChild(row);scanReset()}
 
 /* ---------- 9. MODOS DE ACCESO: táctil · mirada · barrido con pulsador ---------- */
 const acc=()=>{const p=prof();return(p&&$('#panel').hidden&&$('#modal').hidden)?p.set.acc:'tactil'};
-const outside=t=>!t||!t.closest||!!t.closest('#gear,#panel,#modal');
+const outside=t=>!t||!t.closest||!!t.closest('#gear,#panel,#modal,#nav,#navT');
 /* Barrido: el resaltado recorre las casillas solo; cualquier clic, toque o tecla (Espacio/Intro) elige la resaltada. */
 let scanT=null,scanIdx=-1,scanCur=null,synth=false,lastAct=0;
-const scanEls=()=>[...document.querySelectorAll('#app .scan:not(:disabled),#nav button:not(:disabled)')].filter(e=>e.offsetParent);
+const scanEls=()=>[...document.querySelectorAll('#app .scan:not(:disabled)')].filter(e=>e.offsetParent);
 function scanMark(el){document.querySelectorAll('.scanning').forEach(x=>x.classList.remove('scanning'));scanCur=el||null;if(el){el.classList.add('scanning');el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',behavior:'smooth'})}}
 function scanReset(){scanIdx=-1;clearInterval(scanT);scanT=null;scanMark(null);dwellStop();if(acc()!=='barrido')return;
  const p=prof();setTimeout(()=>{if(acc()==='barrido'&&!scanCur&&scanIdx===-1)scanTick()},500);scanT=setInterval(scanTick,p.set.scanMs)}
@@ -366,20 +382,21 @@ function scanSelect(){const now=Date.now();if(now-lastAct<350)return;lastAct=now
  synth=true;try{el.click()}finally{synth=false}
  if(el.isConnected&&acc()==='barrido'){scanIdx=-1;clearInterval(scanT);scanMark(null);scanT=setInterval(scanTick,prof().set.scanMs);setTimeout(()=>{if(!scanCur)scanTick()},400)}}
 const block=e=>{e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()};
-['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','dblclick'].forEach(ev=>document.addEventListener(ev,e=>{if(synth||acc()!=='barrido'||outside(e.target))return;block(e)},{capture:true,passive:false}));
-document.addEventListener('click',e=>{if(synth||acc()!=='barrido'||outside(e.target))return;block(e);scanSelect()},true);
-document.addEventListener('contextmenu',e=>{if(acc()!=='barrido'||outside(e.target))return;block(e);scanSelect()},true);
+['pointerdown','mousedown','mouseup','touchstart','touchend','dblclick','click'].forEach(ev=>window.addEventListener(ev,e=>{if(synth||acc()!=='barrido'||outside(e.target))return;block(e)},{capture:true,passive:false}));
+window.addEventListener('pointerup',e=>{if(synth||acc()!=='barrido'||outside(e.target))return;block(e);if(e.button>0&&e.pointerType==='mouse'&&e.button!==2)return;scanSelect()},{capture:true,passive:false});
+document.addEventListener('contextmenu',e=>{if(acc()!=='barrido'||outside(e.target))return;block(e)},true);
 document.addEventListener('keydown',e=>{if(acc()!=='barrido'||outside(e.target))return;if(e.key===' '||e.key==='Enter'){block(e);if(!e.repeat)scanSelect()}},true);
 /* Mirada: fijar el puntero (ratón ocular) sobre una casilla el tiempo indicado la selecciona; una barra muestra el avance. */
 let dwEl=null,dwT=null,dwLock=0;
 function dwellStop(){clearTimeout(dwT);dwT=null;if(dwEl){dwEl.classList.remove('dwell');dwEl.style.removeProperty('--dw')}dwEl=null}
-let dwX=-1,dwY=-1,dwRe=null;
+let dwX=-1,dwY=-1,dwRe=null,dwFrom=null;
 function dwellAt(x,y){if(acc()!=='mirada')return;
- const t=document.elementFromPoint(x,y),b=t&&t.closest&&!outside(t)?t.closest('#app button:not(:disabled),#nav button:not(:disabled)'):null;
+ const t=document.elementFromPoint(x,y),b=t&&t.closest&&!outside(t)?t.closest('#app button:not(:disabled)'):null;
+ if(dwFrom){const left=dwFrom[2]-Date.now();if(Math.hypot(x-dwFrom[0],y-dwFrom[1])<40&&left>0){clearTimeout(dwRe);dwRe=setTimeout(()=>dwellAt(dwX,dwY),left+20);return}dwFrom=null}
  if(b&&b===dwEl)return;dwellStop();if(!b)return;
  const wait=dwLock-Date.now();if(wait>0){clearTimeout(dwRe);dwRe=setTimeout(()=>dwellAt(dwX,dwY),wait+20);return}
  const ms=prof().set.dwellMs;dwEl=b;b.style.setProperty('--dw',ms+'ms');void b.offsetWidth;b.classList.add('dwell');
- dwT=setTimeout(()=>{const el=dwEl;dwellStop();if(!el||!el.isConnected||el.disabled)return;dwLock=Date.now()+900;el.click();clearTimeout(dwRe);dwRe=setTimeout(()=>dwellAt(dwX,dwY),950)},ms)}
+ dwT=setTimeout(()=>{const el=dwEl;dwellStop();if(!el||!el.isConnected||el.disabled)return;dwLock=Date.now()+600;dwFrom=[dwX,dwY,Date.now()+1200];el.click()},ms)}
 document.addEventListener('pointermove',e=>{dwX=e.clientX;dwY=e.clientY;dwellAt(dwX,dwY)},true);
 document.addEventListener('pointerleave',dwellStop);
 

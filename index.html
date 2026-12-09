@@ -20,8 +20,8 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-html{scroll-padding:80px 0 112px}
-body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip;padding:72px 0 104px}
+html{scroll-padding:80px 0 90px}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip;padding:72px 0 84px}
 body[data-bg=jardin]{background:linear-gradient(to top,light-dark(#e3f3e4,#16241a) 0,var(--bg) 220px)}
 body[data-bg=mar]{background:linear-gradient(to top,light-dark(#dff2f4,#132529) 0,var(--bg) 240px)}
 body[data-bg=arena]{background:linear-gradient(to top,light-dark(#f8ecd6,#2a2418) 0,var(--bg) 220px)}
@@ -41,15 +41,27 @@ h1{font-size:clamp(28px,4vw,40px)}h2{font-size:24px}
 #gear svg{width:24px;height:24px;opacity:.6}
 #gear::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:4px solid var(--ac);clip-path:inset(0 100% 0 0);transition:clip-path .1s}
 #gear.hold::after{clip-path:inset(0 0 0 0);transition:clip-path 1.6s linear}
-/* barra inferior fija */
-#nav{position:fixed;inset:auto 0 0;height:96px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;padding:12px 16px;background:var(--card);border-top:2px solid var(--line);z-index:5}
-#nav button{border-radius:20px;border:3px solid var(--line);background:var(--card);font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center;gap:10px}
-#nav button svg{width:30px;height:30px;flex:none}
-#nav #bRep{border-color:var(--ac);color:var(--ink)}
-#nav #bNext{background:var(--ac);border-color:var(--ac);color:#fff}
+/* menú de esquina (fuera del barrido): repetir, volver, siguiente, pantalla completa */
+#navT{position:fixed;right:14px;bottom:14px;width:56px;height:56px;border-radius:50%;border:2px solid var(--line);background:var(--card);display:grid;place-items:center;z-index:7;opacity:.85;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#navT svg{width:26px;height:26px;color:var(--soft)}
+#navT[aria-expanded=true]{opacity:1;border-color:var(--ac)}
+#nav{position:fixed;right:14px;bottom:80px;width:min(280px,calc(100vw - 28px));display:none;flex-direction:column;gap:8px;padding:10px;background:var(--card);border:2px solid var(--line);border-radius:18px;box-shadow:0 10px 28px rgba(0,0,0,.18);z-index:7}
+#nav.open{display:flex}
+#nav button{min-height:54px;border-radius:14px;border:2px solid var(--line);background:var(--card);font-weight:700;font-size:18px;display:flex;align-items:center;gap:12px;padding:0 14px;text-align:left}
+#nav button svg{width:26px;height:26px;flex:none}
+#nav #bNext{flex-direction:row-reverse;justify-content:flex-end}
 #nav button:disabled{opacity:.35}
-#nav #bNext.go{box-shadow:0 0 0 6px color-mix(in srgb,var(--ac) 30%,transparent)}
-@media(max-width:520px){#nav button span{display:none}}
+/* avance dentro de la actividad: solo aparece tras responder */
+.gorow{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:22px 0 10px}
+.gobtn{min-height:0;padding:12px 26px;border-color:var(--ok);border-width:5px;animation:pop .3s ease-out}
+.bub.tap{cursor:pointer}
+/* pantalla completa: sin cabecera, más espacio */
+body.fs{padding:14px 0 84px}
+body.fs #top{height:auto;inset:8px 8px auto auto;background:transparent;border:0;padding:0}
+body.fs #top .who,body.fs #today{display:none}
+body.fs #gear{width:42px;height:42px;opacity:.55}
+body.fs main{max-width:none;padding:8px max(2vw,10px)}
+body.fs .prog{padding-right:56px}
 main{max-width:1180px;margin:0 auto;padding:20px max(4vw,14px)}
 /* tarjetas de menú */
 .hello{display:flex;align-items:center;gap:18px;margin:6px 0 22px}
@@ -262,10 +274,12 @@ body.calm .pc.talk{transform:none;outline-width:3px;box-shadow:none;background:#
  <button id="gear" aria-label="Panel del profesional: mantén pulsado" title="Profesional: mantén pulsado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
 <main id="app" aria-live="polite"><p>Cargando…</p></main>
-<nav id="nav">
+<button id="navT" aria-label="Menú: repetir, volver, siguiente, pantalla completa" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button>
+<nav id="nav" aria-label="Menú">
  <button id="bBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>Volver</span></button>
  <button id="bRep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span>Repetir</span></button>
  <button id="bNext"><span>Siguiente</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+ <button id="bFs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Pantalla completa</span></button>
 </nav>
 <section id="panel" hidden aria-label="Panel del profesional"></section>
 <div id="modal" hidden><div class="box"><p id="mMsg"></p><div class="row"><button class="pb" id="mNo">Cancelar</button><button class="pb dan" id="mYes">Confirmar</button></div></div></div>
