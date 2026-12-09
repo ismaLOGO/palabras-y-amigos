@@ -21,7 +21,7 @@ function card(c,sz=''){if(c.key==='___')return`<span class="pc gapc ${sz}"><span
  return`<span class="pc f-${L?L[1]:'m'} ${sz}" style="--L:${ln}"><span class="im">${src?`<img src="${src}" alt="">`:''}</span><b>${esc(c.label)}</b></span>`}
 const strip=(t,sz='md')=>`<span class="strip">${cards(t).map(c=>card(c,sz)).join('')}</span>`;
 const say=t=>String(T(t)||'').replace(/_/g,' ');
-const lang=()=>{const p=prof();return p&&LANGS[p.set.lang]?p.set.lang:'es'};
+const lang=()=>{const p=prof();return p&&LANGS[p.set.lang]?p.set.lang:(LANGS[DB.lang]?DB.lang:'es')};
 /* ---------- 1b. IDIOMAS (castellano, inglés, catalán, euskera) ---------- */
 const LANGS={es:'Castellano',en:'English',ca:'Català',eu:'Euskara'},LI={en:0,ca:1,eu:2};
 const VOX={es:[/^es[-_]ES/i,/^es/i],en:[/^en[-_]GB/i,/^en[-_]US/i,/^en/i],ca:[/^ca/i],eu:[/^eu/i]};
@@ -267,9 +267,12 @@ const CREDITS=`<details class="credits"><summary>Créditos y licencias</summary>
 <li>Fichas de base: «Construcción de frases. Estructura 1», Sonia Villanueva Garnica (Ejercitea); «Inferencias. Fichas 1», Belinda Haro Castilla.</li>
 <li>Uso educativo sin fines comerciales.</li></ul></details>`;
 function vProfiles(){setAccent();repText='¿Quién va a jugar? Toca tu nombre.';
- app.innerHTML=`<div class="hello">${ch('lumi','happy')}<div>${strip('¿quién juega?','md')}</div></div>
+ const cl=lang();
+ app.innerHTML=`<div id="langSel" class="langsel" role="group" aria-label="Idioma / Language / Llengua / Hizkuntza"><span class="lsl" aria-hidden="true">🌐</span>${Object.entries(LANGS).map(([v,t])=>`<button class="pb ${cl===v?'sel':''}" data-l="${v}" aria-pressed="${cl===v}">${t}</button>`).join('')}</div>
+ <div class="hello">${ch('lumi','happy')}<div>${strip('¿quién juega?','md')}</div></div>
  <div class="grid">${DB.profiles.map(p=>`<button class="card scan" data-p="${p.id}">${ch(p.ch,'calm').replace('<svg','<svg style="width:96px;height:96px"')}<b>${esc(p.name)}</b><small>${starSVG().replace('<svg','<svg style="width:18px;vertical-align:-3px"')} ${p.stars}</small></button>`).join('')}</div>${CREDITS}`;
  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{DB.active=b.dataset.p;save();ac();music();go('home')});
+ app.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{DB.lang=b.dataset.l;DB.profiles.forEach(p=>p.set.lang=DB.lang);save();render();speak(RAW+({es:'Castellano',en:'English',ca:'Català',eu:'Euskara'})[DB.lang])});
  nav({back:null,next:null})}
 function vHome(){const p=prof();if(!p)return go('profiles');setAccent();repText=`Hola, ${p.name}. Elige un juego.`;
  app.innerHTML=`<div class="hello">${ch(p.ch,'happy')}<div><h1>${esc(p.name)}</h1></div></div>
@@ -445,7 +448,7 @@ function vEnd(){const a=AREAS.find(z=>z.id===S.a),p=prof(),E=S.end;setAccent(a.c
 
 /* ---------- 9. MODOS DE ACCESO: táctil · mirada · barrido con pulsador ---------- */
 const acc=()=>{const p=prof();return(p&&$('#panel').hidden&&$('#modal').hidden)?p.set.acc:'tactil'};
-const outside=t=>!t||!t.closest||!!t.closest('#gear,#panel,#modal,#nav,#navT');
+const outside=t=>!t||!t.closest||!!t.closest('#gear,#panel,#modal,#nav,#navT,#langSel');
 /* Barrido: el resaltado recorre las casillas solo; cualquier clic, toque o tecla (Espacio/Intro) elige la resaltada. */
 let scanT=null,scanIdx=-1,scanCur=null,synth=false,lastAct=0;
 const scanEls=()=>[...document.querySelectorAll('#app .scan:not(:disabled)')].filter(e=>e.offsetParent);
