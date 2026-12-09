@@ -133,19 +133,23 @@ function speakPlan(parts){let txt='';const marks=[];
   G.forEach(g=>marks.push({at:st[g.ix[0]],el:pcs[ci++]||null}));
   if(!nc&&t0!=='o'&&!/[.?!,]$/.test(txt))txt+=',';}
  return{txt,marks}}
+/* Dos entonaciones: la instrucción con voz normal; las opciones y lo que elige el alumno, más agudas y tras una pausa. */
+let spTok=0;const OPTSEL='.opt,.tile,.frasefin,.bslot,.slot,#line';
 function speak(parts){hlClear();if(!parts)return;if(typeof parts==='string')parts=[[parts,null]];
  if(window.__spy)window.__spy(parts,speakPlan,hlSet);
- const P=speakPlan(parts);if(!P.txt.trim())return;
- if(!hasTTS)return;
- try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(P.txt);const lg=lang();u.lang=TAG[lg];const vv=VC[lg]||(lg==='es'?voice:null);if(vv)u.voice=vv;const rate=prof()?.set.rate||.9;u.rate=rate;
-  const M=P.marks.filter(m=>m.el);let gotB=false;
-  const at=i=>{let el=null;for(const m of M){if(m.at<=i)el=m.el;else break}return el};
-  u.onboundary=e=>{if(e.name&&e.name!=='word')return;if(!gotB){gotB=true;hlT.forEach(clearTimeout);hlT=[]}hlSet(at(e.charIndex))};
-  u.onstart=()=>{ // respaldo por tiempo si la voz no informa de cada palabra
-   const cps=13*rate;
-   M.forEach(m=>{const stops=(P.txt.slice(0,m.at).match(/[.?!,…]/g)||[]).length;hlT.push(setTimeout(()=>{if(!gotB)hlSet(m.el)},(m.at/cps*1000+stops*250)/1))})};
-  u.onend=u.onerror=()=>{hlT.forEach(clearTimeout);hlT=[];hlSet(null)};
-  speechSynthesis.speak(u)}catch(e){}}
+ const segs=[];for(const pt of parts){if(!pt||!pt[0])continue;const st=pt[1]&&pt[1].closest&&pt[1].closest(OPTSEL)?'o':'i',L=segs[segs.length-1];if(L&&L.st===st)L.parts.push(pt);else segs.push({st,parts:[pt]})}
+ if(!segs.length||!hasTTS)return;const tok=++spTok;try{speechSynthesis.cancel()}catch(e){}
+ const run=k=>{if(tok!==spTok||k>=segs.length)return;const sg=segs[k],P=speakPlan(sg.parts);if(!P.txt.trim())return run(k+1);
+  try{const u=new SpeechSynthesisUtterance(P.txt.replace(/,$/,''));const lg=lang();u.lang=TAG[lg];const vv=VC[lg]||(lg==='es'?voice:null);if(vv)u.voice=vv;
+   const rate=(prof()?.set.rate||.9)*(sg.st==='o'?.95:1);u.rate=rate;u.pitch=sg.st==='o'?1.35:1;
+   const M=P.marks.filter(m=>m.el);let gotB=false;
+   const at=i=>{let el=null;for(const m of M){if(m.at<=i)el=m.el;else break}return el};
+   u.onboundary=e=>{if(tok!==spTok||(e.name&&e.name!=='word'))return;if(!gotB){gotB=true;hlT.forEach(clearTimeout);hlT=[]}hlSet(at(e.charIndex))};
+   u.onstart=()=>{if(tok!==spTok)return;const cps=13*rate; // respaldo por tiempo si la voz no informa de cada palabra
+    M.forEach(m=>{const stops=(P.txt.slice(0,m.at).match(/[.?!,…]/g)||[]).length;hlT.push(setTimeout(()=>{if(!gotB)hlSet(m.el)},m.at/cps*1000+stops*250))})};
+   u.onend=u.onerror=()=>{if(tok!==spTok)return;hlT.forEach(clearTimeout);hlT=[];hlSet(null);if(k+1<segs.length)hlT.push(setTimeout(()=>run(k+1),450))};
+   speechSynthesis.speak(u)}catch(e){}};
+ run(0)}
 let AC=null;const ac=()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){AC=null}return AC};
 function tone(f,t0,d,g=.07,type='sine'){const a=ac();if(!a)return;const o=a.createOscillator(),v=a.createGain();o.type=type;o.frequency.value=f;v.gain.setValueAtTime(0,a.currentTime+t0);v.gain.linearRampToValueAtTime(g,a.currentTime+t0+.03);v.gain.exponentialRampToValueAtTime(.0001,a.currentTime+t0+d);o.connect(v).connect(a.destination);o.start(a.currentTime+t0);o.stop(a.currentTime+t0+d+.05)}
 function sfx(ok){const p=prof();if(!p||!p.set.sfx)return;const g=p.set.calm?.04:.07;if(ok){tone(660,0,.35,g);tone(880,.12,.45,g)}else tone(392,0,.35,g*.5,'triangle')}
@@ -248,7 +252,13 @@ document.addEventListener('fullscreenchange',()=>{if(!fsEl())document.body.class
 function setAccent(c){document.documentElement.style.setProperty('--ac',c||'#1C7ED6');document.documentElement.style.setProperty('--acs',`color-mix(in srgb,${c||'#1C7ED6'} 14%,var(--card))`)}
 function header(){const p=prof();$('#who').innerHTML=p?`${ch(p.ch,'calm')}<span>${esc(p.name)}</span>`:'';$('#today').innerHTML=`${starSVG()}<span>${sessStars}</span>`;
  document.body.classList.toggle('calm',!!p?.set.calm);document.body.dataset.bg=p?.bg||'cielo'}
-function render(){scanReset();header();({profiles:vProfiles,home:vHome,area:vArea,album:vAlbum,bank:vBank,play:vPlay,end:vEnd})[view]();window.scrollTo(0,0)}
+/* Todo en una pantalla: si la actividad no cabe, se reduce de forma proporcional (nunca por debajo del 55 %). */
+function fit(){const st=app.style;st.removeProperty('--k');if(view!=='play'&&view!=='end')return;
+ const need=()=>document.documentElement.scrollHeight-innerHeight;let k=1;
+ for(let i=0;i<12&&need()>1&&k>.5;i++){k=Math.max(.5,k-.05);st.setProperty('--k',k)}}
+let fitT=null;const fitSoon=()=>{clearTimeout(fitT);fitT=setTimeout(fit,30)};
+addEventListener('resize',fitSoon);app.addEventListener('load',fitSoon,true);
+function render(){scanReset();header();({profiles:vProfiles,home:vHome,area:vArea,album:vAlbum,bank:vBank,play:vPlay,end:vEnd})[view]();fit();window.scrollTo(0,0)}
 function go(v,a){view=v;if(a!==undefined)curArea=a;if(v!=='play'&&v!=='end')S=null;render()}
 const CREDITS=`<details class="credits"><summary>Créditos y licencias</summary><ul>
 <li>Pictogramas: Sergio Palao. Procedencia: ARASAAC (arasaac.org). Gobierno de Aragón. Licencia CC BY-NC-SA.</li>
@@ -300,7 +310,7 @@ function record(ok){const p=prof(),st=stA(p,S.a),k=strk(p,S.a);st.n++;if(ok)st.o
  if(ok){k.ok++;k.bad=0}else{k.bad++;k.ok=0}
  if(p.set.adapt){if(k.ok>=5&&p.lv[S.a]<3&&!S.levelUp){S.levelUp=true;k.ok=0}if(k.bad>=2){S.boost=2;k.bad=0}}save()}
 const lab=o=>typeof o==='string'?o:(o.t||'');
-function optHTML(o,n){if(typeof o==='string'){const c=cards(o).length;return strip(o,c===1?(n<=2?'xl':'lg'):c<=3?'md':'sm')}
+function optHTML(o,n){if(typeof o==='string'){const c=cards(o).length;return strip(o,c===1?(n<=2?'xl':'lg'):c===2?'md':c<=4?'sm':'xs')}
  return`<span class="ph">${o.h}</span>${o.t?strip(o.t,'sm'):''}`}
 function vPlay(){const it=S.items[S.i],a=AREAS.find(z=>z.id===S.a),p=prof();setAccent(a.c);
  if(!it){app.innerHTML='<p>No hay ítems en este nivel.</p>';return nav({back:()=>go('area',S.a)})}
@@ -333,7 +343,7 @@ function playChoice(it,head,a,p){
  const sayQ=[sceneSay(it.scene),it.q].filter(Boolean).join('. ');
  const multi=opts.some(x=>typeof x.o==='string'&&cards(x.o).length>2);
  app.innerHTML=`${head}<div class="stage${it.scene?' two':''}"><div class="prompt">${ch(a.ch,'calm')}${bubble(it.q)}</div>${sceneHTML(it.scene)}
- <div class="opts n${opts.length} ${multi?'wide':''}">${opts.map((x,i)=>`<button class="opt scan" data-o="${i}" aria-label="${esc(say(lab(x.o)))}">${optHTML(x.o,opts.length)}</button>`).join('')}</div></div>`;
+ <div class="tray"><div class="opts n${opts.length} ${multi?'wide':''}">${opts.map((x,i)=>`<button class="opt scan" data-o="${i}" aria-label="${esc(say(lab(x.o)))}">${optHTML(x.o,opts.length)}</button>`).join('')}</div></div></div>`;
  NAV.rep=()=>speak([...sceneParts(it.scene),[it.q,qEl()],...(readOpts?optParts(opts.map(x=>lab(x.o)),'#app .opts [data-o]'):[])]);
  app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>answer(+b.dataset.o,b,it,a))}
 function answer(i,b,it,a){if(S.solved||b.disabled)return;const x=S.opts[i];
@@ -346,8 +356,8 @@ function win(it,a,said,el){S.solved=true;if(S.first)record(true);S.first=false;i
  face('happy',a);sfx(true);const ph=pick(OKP),fb=$('#fb');fb.className='fb';fb.textContent=T(ph);
  speak(Array.isArray(said)?[...said,[ph,null]]:[[said,el||null],[ph,null]]);
  nav({back:()=>go('area',S.a),next:nextItem,go:true,keep:1});
- const row=document.createElement('div');row.className='gorow';row.appendChild(goBtn('siguiente','siguiente',nextItem));app.appendChild(row);
- setTimeout(()=>{scanFocus($('#bGo'));if(acc()!=='barrido')row.scrollIntoView({block:'nearest',behavior:'smooth'})},80)}
+ const row=document.createElement('div');row.className='gorow';row.appendChild(goBtn('siguiente','siguiente',nextItem));const pr=app.querySelector('.prompt');if(pr)row.classList.add('inp');(pr||app).appendChild(row);fit();
+ setTimeout(()=>{scanFocus($('#bGo'))},80)}
 function miss(a,said,el){if(S.first){record(false);S.first=false}S.tries++;face('calm',a);sfx(false);const t=pick(NOP),fb=$('#fb');fb.className='fb calm';fb.textContent=T(t);speak([[said,el||null],[t,null]])}
 function nextItem(){S.i++;if(S.i>=S.items.length)return finish();render()}
 
@@ -364,20 +374,22 @@ function playBuild(it,head,a,p){const l=S.sup;
  const slots=['qui','que'];if(l>=2&&it.don)slots.push('don');if(l>=3&&it.cua)slots.push('cua');
  const pools={qui:QUI,que:[...new Set(FR_BUILD.map(x=>x.que))],don:DON,cua:CUA};
  S.b={slots,idx:0,opts:slots.map(s=>shuf([it[s],...shuf(pools[s].filter(x=>x!==it[s])).slice(0,nOpts(l)-1)]))};
- app.innerHTML=`${head}<div class="stage two"><div class="prompt">${ch(a.ch,'calm')}${bubble('mira y construye la frase')}</div>
- <div class="scn"><img class="lam" src="${it.img}" alt=""></div><div><div class="bslots" id="bs"></div><div class="opts" id="bo"></div></div></div>`;
- NAV.rep=()=>{const s=S.b.slots[S.b.idx];speak(s?[[QW(s,it.pl),app.querySelector('.bslot.cur')],...optParts(S.b.opts[S.b.idx],'#bo [data-bo]')]:buildSay(it,S.b.slots))};
+ app.innerHTML=`${head}<div class="stage build"><div class="prompt">${ch(a.ch,'calm')}${bubble(QW(slots[0],it.pl))}</div>
+ <div class="bmid"><div class="scn"><img class="lam" src="${it.img}" alt=""></div><div class="board"><div class="bslots" id="bs"></div></div></div>
+ <div class="tray" id="bt"><div class="opts" id="bo"></div></div></div>`;
+ NAV.rep=()=>{const s=S.b.slots[S.b.idx];speak(s?[[QW(s,it.pl),qEl()],...optParts(S.b.opts[S.b.idx],'#bo [data-bo]')]:buildSay(it,S.b.slots))};
  drawBuild(it,a)}
 function drawBuild(it,a){const B=S.b;
- $('#bs').innerHTML=B.slots.map((s,i)=>`<div class="bslot ${i===B.idx?'cur':''}">${strip(QW(s,it.pl),'xs')}<div class="fill">${i<B.idx?strip(it[s],'sm'):'<span class="empty"></span>'}</div></div>`).join('');
+ $('#bs').innerHTML=B.slots.map((s,i)=>`<div class="bslot ${i===B.idx?'cur':''}">${strip({qui:'¿quién?',que:'¿qué?',don:'¿dónde?',cua:'¿cuándo?'}[s],'xs')}<div class="fill">${i<B.idx?strip(it[s],'sm'):'<span class="empty"></span>'}</div></div>`).join('');
  const s=B.slots[B.idx],bo=$('#bo');
  if(!s){bo.innerHTML='';return}
+ qEl().innerHTML=strip(QW(s,it.pl),'sm');
  bo.className='opts n'+B.opts[B.idx].length;
  bo.innerHTML=B.opts[B.idx].map((o,i)=>`<button class="opt scan" data-bo="${i}" aria-label="${esc(say(o))}">${optHTML(o,B.opts[B.idx].length)}</button>`).join('');
  bo.querySelectorAll('[data-bo]').forEach(b=>b.onclick=()=>{const o=B.opts[B.idx][+b.dataset.bo];
   if(o===it[s]){speak([[o,b]]);B.idx++;S.tries=0;if(B.idx>=B.slots.length){drawBuild(it,a);const {ord,pieces}=fraseG(it,B.slots),g=say(pieces.join(' '));
    const fin=document.createElement('div');fin.className='frasefin';fin.innerHTML=`<div class="ff">${ord.map((k,i)=>`<span class="ffp">${strip(lang()==='es'?it[k]:pieces[i],'lg')}</span>`).join('')}</div><p class="fft">${esc(g.charAt(0).toUpperCase()+g.slice(1))}.</p>`;
-   app.querySelector('.stage').after(fin);win(it,a,pieces.map((x,i)=>i===pieces.length-1?[x+'.',fin.querySelectorAll('.ffp')[i]]:[x,fin.querySelectorAll('.ffp')[i],1]));fin.scrollIntoView({block:'center',behavior:'smooth'})}else{drawBuild(it,a);setTimeout(()=>NAV.rep&&NAV.rep(),900)}}
+   const bt=$('#bt'),bd=app.querySelector('.board');bt.innerHTML='';bt.classList.add('done');bd.innerHTML='';bd.classList.add('done');bd.appendChild(fin);qEl().innerHTML=strip('mira la frase','sm');win(it,a,pieces.map((x,i)=>i===pieces.length-1?[x+'.',fin.querySelectorAll('.ffp')[i]]:[x,fin.querySelectorAll('.ffp')[i],1]));fit()}else{drawBuild(it,a);setTimeout(()=>NAV.rep&&NAV.rep(),900)}}
   else{b.classList.add('no');b.disabled=true;miss(a,o,b);if(S.tries>=2){const k=B.opts[B.idx].indexOf(it[s]);bo.querySelector(`[data-bo="${k}"]`).classList.add('hint')}}});
  scanReset()}
 
@@ -388,7 +400,7 @@ function playOrder(it,head,a,p){const lg=lang(),trT=t=>lg==='es'?t.split(' / '):
   S.ord={toks:ref,ref,alts,bank,slots:Array(n).fill(null),fix:Array(n).fill(false),ghost:S.sup===1};
  if(S.sup===2&&n>3){S.ord.slots[0]=0;S.ord.fix[0]=true;S.ord.bank=bank.filter(x=>x!==0)}
  const q=it.q?'ordena '+it.q:'ordena la frase';
- app.innerHTML=`${head}<div class="stage"><div class="prompt">${ch(a.ch,'calm')}${bubble(q)}</div><div><div class="line" id="line"></div><div class="bank" id="bank"></div></div></div>`;
+ app.innerHTML=`${head}<div class="stage"><div class="prompt">${ch(a.ch,'calm')}${bubble(q)}</div><div><div class="line" id="line"></div><div class="tray"><div class="bank" id="bank"></div></div></div></div>`;
  NAV.rep=()=>speak([[q,qEl()],...(S.sup===1?S.ord.ref.map((t,i)=>[t,app.querySelectorAll('#line .slot')[i]]):[])]);drawOrder(it,a)}
 const tileH=t=>strip(t,'sm');
 function drawOrder(it,a){const O=S.ord,line=$('#line'),bank=$('#bank');

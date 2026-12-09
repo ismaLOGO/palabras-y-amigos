@@ -269,6 +269,39 @@ body.calm .pc.talk{transform:none;outline-width:3px;box-shadow:none;background:#
 .frasefin .ff{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:flex-start}
 .frasefin .ffp{display:inline-flex}
 .frasefin .fft{margin:0;font-size:clamp(22px,3vw,32px);font-weight:700;text-align:center}
+
+/* Zonas separadas: instrucción arriba, imagen y frase en medio, opciones en su bandeja */
+.stage{gap:22px}
+.tray{padding:16px;border-radius:26px;background:color-mix(in srgb,var(--ac) 9%,var(--bg));border:3px solid color-mix(in srgb,var(--ac) 40%,var(--line))}
+.tray.done{background:none;border:0;padding:0}
+.stage.two>.tray{align-self:start}
+.stage.build{grid-template-columns:minmax(0,1fr)}
+.bmid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:center}
+.bmid .scn{padding:10px}
+.bmid .scn img.lam{width:auto;max-width:100%;max-height:min(40vh,400px)}
+.board{background:var(--card);border:3px solid var(--line);border-radius:24px;padding:14px}
+.board .bslots{margin:0}
+#bo{display:flex;flex-wrap:wrap;justify-content:center;gap:16px}
+#bo .opt{flex:1 1 150px;max-width:230px;min-height:0;padding:10px}
+.opts.n2.wide,.opts.n3.wide,.opts.n4.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+.opts.wide .opt{min-height:0;padding:8px}
+.tray .bank{margin:0}
+.tray .frasefin{margin:0 auto}
+#app .pc,#app .prompt svg.ch,#app .opt .ph{zoom:var(--k,1)}
+#app .opt{min-height:calc(130px*var(--k,1))}
+#app .scn img.lam{max-height:calc(min(40vh,400px)*var(--k,1));width:auto;max-width:100%}
+#app .line{min-height:calc(140px*var(--k,1))}
+.bslots{flex-wrap:nowrap}
+.bslot{min-width:0;flex:1 1 0;padding:6px}
+.bslot .fill{min-height:calc(96px*var(--k,1))}
+.bslot .empty{width:calc(64px*var(--k,1));height:calc(80px*var(--k,1))}
+.board.done{border:0;padding:0;background:none}
+.board .frasefin{margin:0}
+.tray.done .gorow{margin:0}
+.gorow.inp{margin:0;flex:none}
+.gorow.inp .gobtn{min-height:0;padding:8px}
+.tray.done:empty{display:none}
+@media(max-width:700px){.bmid{grid-template-columns:1fr}.opts.n2.wide,.opts.n3.wide,.opts.n4.wide{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body data-bg="cielo">
