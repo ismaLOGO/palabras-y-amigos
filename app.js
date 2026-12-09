@@ -76,7 +76,7 @@ let hlT=[],hlOn=null;
 function hlClear(){hlT.forEach(clearTimeout);hlT=[];if(hlOn){hlOn.classList.remove('talk');hlOn=null}document.querySelectorAll('.pc.talk').forEach(x=>x.classList.remove('talk'))}
 function hlSet(el){if(hlOn===el)return;if(hlOn)hlOn.classList.remove('talk');hlOn=el;if(el)el.classList.add('talk')}
 function speakPlan(parts){let txt='';const marks=[];
- for(const [t0,el] of parts){if(!t0)continue;const pcs=el?[...el.querySelectorAll('.pc')]:[];let ci=0,pend=null,fws=[];
+ for(const [t0,el,nc] of parts){if(!t0)continue;const pcs=el?[...el.querySelectorAll('.pc')]:[];let ci=0,pend=null,fws=[];
   const toks=String(t0).split(/\s+/).filter(Boolean);
   for(const raw of toks){const sp=raw==='___'||/^_{2,}/.test(raw)?'…':raw.replace(/_/g,' ').replace(/\p{Extended_Pictographic}|️|‍|[«»]/gu,'');
    const k=norm(raw);if(txt&&!txt.endsWith(' '))txt+=' ';const st=txt.length;txt+=sp;
@@ -84,7 +84,7 @@ function speakPlan(parts){let txt='';const marks=[];
    if(FW.has(k)){if(pend===null)pend=st;fws.push(st);continue}
    marks.push({at:pend??st,el:pcs[ci++]||null});pend=null;fws=[]}
   fws.forEach(f=>marks.push({at:f,el:pcs[ci++]||null}));
-  if(t0!=='o'&&!/[.?!,]$/.test(txt))txt+=',';}
+  if(!nc&&t0!=='o'&&!/[.?!,]$/.test(txt))txt+=',';}
  return{txt,marks}}
 function speak(parts){hlClear();if(!parts)return;if(typeof parts==='string')parts=[[parts,null]];
  if(window.__spy)window.__spy(parts,speakPlan,hlSet);
@@ -188,6 +188,7 @@ function nav(o){const r=o.keep?NAV.rep:null;NAV=o;if(r)NAV.rep=r;$('#bBack').dis
 const menu=$('#nav'),menuT=$('#navT');const menuClose=()=>{menu.classList.remove('open');menuT.setAttribute('aria-expanded','false')};
 menuT.onclick=e=>{e.stopPropagation();const o=!menu.classList.contains('open');menu.classList.toggle('open',o);menuT.setAttribute('aria-expanded',String(o))};
 document.addEventListener('pointerdown',e=>{if(menu.classList.contains('open')&&!e.target.closest('#nav,#navT'))menuClose()},true);
+$('#bHome').onclick=()=>{menuClose();if(hasTTS)speechSynthesis.cancel();go(prof()?'home':'profiles')};
 $('#bBack').onclick=()=>{menuClose();NAV.back&&NAV.back()};$('#bNext').onclick=()=>{menuClose();NAV.next&&NAV.next()};$('#bRep').onclick=()=>{menuClose();NAV.rep?NAV.rep():speak(repText)};
 /* Pantalla completa: oculta la cabecera y deja todo el espacio a los pictogramas (si el navegador no la permite, solo compacta) */
 const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
@@ -296,7 +297,7 @@ function face(mood,a){const s=app.querySelector('.prompt svg.ch');if(s)s.outerHT
 function goBtn(label,key,fn,id){const b=document.createElement('button');b.className='opt scan gobtn';b.id=id||'bGo';b.setAttribute('aria-label',label);b.innerHTML=card({key,label},'lg');b.onclick=fn;return b}
 function win(it,a,said,el){S.solved=true;if(S.first)record(true);S.first=false;if(S.boost>0)S.boost--;
  face('happy',a);sfx(true);const ph=pick(OKP),fb=$('#fb');fb.className='fb';fb.textContent=ph;
- speak([[said,el||null],[ph,null]]);
+ speak(Array.isArray(said)?[...said,[ph,null]]:[[said,el||null],[ph,null]]);
  nav({back:()=>go('area',S.a),next:nextItem,go:true,keep:1});
  const row=document.createElement('div');row.className='gorow';row.appendChild(goBtn('siguiente','siguiente',nextItem));app.appendChild(row);
  setTimeout(()=>{scanFocus($('#bGo'));if(acc()!=='barrido')row.scrollIntoView({block:'nearest',behavior:'smooth'})},80)}
@@ -304,23 +305,26 @@ function miss(a,said,el){if(S.first){record(false);S.first=false}S.tries++;face(
 function nextItem(){S.i++;if(S.i>=S.items.length)return finish();render()}
 
 /* --- Construye la frase: ¿quién? ¿qué? ¿dónde? ¿cuándo? --- */
-const QW={qui:'¿quién?',que:'¿qué?',don:'¿dónde?',cua:'¿cuándo?'};
+const QW=(s,pl)=>({qui:pl?'¿quiénes están?':'¿quién está?',que:pl?'¿qué hacen?':'¿qué hace?',don:pl?'¿dónde están?':'¿dónde está?',cua:pl?'¿cuándo lo hacen?':'¿cuándo lo hace?'})[s];
+const GI={qui:0,que:1,don:2,cua:3};
+/* frase completa, bien dicha, con los huecos que se usan en el nivel */
+const buildSay=(it,slots)=>slots.map((k,i)=>[it.g&&it.g[GI[k]]?it.g[GI[k]]:it[k],app.querySelectorAll('.bslot .fill')[i]]).map((x,i,a)=>i===a.length-1?[x[0]+'.',x[1]]:[x[0],x[1],1]);
 function playBuild(it,head,a,p){const l=S.sup;
  const slots=['qui','que'];if(l>=2&&it.don)slots.push('don');if(l>=3&&it.cua)slots.push('cua');
  const pools={qui:QUI,que:[...new Set(FR_BUILD.map(x=>x.que))],don:DON,cua:CUA};
  S.b={slots,idx:0,opts:slots.map(s=>shuf([it[s],...shuf(pools[s].filter(x=>x!==it[s])).slice(0,nOpts(l)-1)]))};
  app.innerHTML=`${head}<div class="stage two"><div class="prompt">${ch(a.ch,'calm')}${bubble('mira y construye la frase')}</div>
  <div class="scn"><img class="lam" src="${it.img}" alt=""></div><div><div class="bslots" id="bs"></div><div class="opts" id="bo"></div></div></div>`;
- NAV.rep=()=>{const s=S.b.slots[S.b.idx];speak(s?[[QW[s],app.querySelector('.bslot.cur')],...optParts(S.b.opts[S.b.idx],'#bo [data-bo]')]:S.b.slots.map((k,i)=>[it[k],app.querySelectorAll('.bslot .fill')[i]]))};
+ NAV.rep=()=>{const s=S.b.slots[S.b.idx];speak(s?[[QW(s,it.pl),app.querySelector('.bslot.cur')],...optParts(S.b.opts[S.b.idx],'#bo [data-bo]')]:buildSay(it,S.b.slots))};
  drawBuild(it,a)}
 function drawBuild(it,a){const B=S.b;
- $('#bs').innerHTML=B.slots.map((s,i)=>`<div class="bslot ${i===B.idx?'cur':''}">${strip(QW[s],'xs')}<div class="fill">${i<B.idx?strip(it[s],'sm'):'<span class="empty"></span>'}</div></div>`).join('');
+ $('#bs').innerHTML=B.slots.map((s,i)=>`<div class="bslot ${i===B.idx?'cur':''}">${strip(QW(s,it.pl),'xs')}<div class="fill">${i<B.idx?strip(it[s],'sm'):'<span class="empty"></span>'}</div></div>`).join('');
  const s=B.slots[B.idx],bo=$('#bo');
  if(!s){bo.innerHTML='';return}
  bo.className='opts n'+B.opts[B.idx].length;
  bo.innerHTML=B.opts[B.idx].map((o,i)=>`<button class="opt scan" data-bo="${i}" aria-label="${esc(say(o))}">${optHTML(o,B.opts[B.idx].length)}</button>`).join('');
  bo.querySelectorAll('[data-bo]').forEach(b=>b.onclick=()=>{const o=B.opts[B.idx][+b.dataset.bo];
-  if(o===it[s]){speak([[o,b]]);B.idx++;S.tries=0;if(B.idx>=B.slots.length){drawBuild(it,a);win(it,a,B.slots.map(k=>it[k]).join(' '))}else{drawBuild(it,a);setTimeout(()=>NAV.rep&&NAV.rep(),900)}}
+  if(o===it[s]){speak([[o,b]]);B.idx++;S.tries=0;if(B.idx>=B.slots.length){drawBuild(it,a);win(it,a,buildSay(it,B.slots))}else{drawBuild(it,a);setTimeout(()=>NAV.rep&&NAV.rep(),900)}}
   else{b.classList.add('no');b.disabled=true;miss(a,o,b);if(S.tries>=2){const k=B.opts[B.idx].indexOf(it[s]);bo.querySelector(`[data-bo="${k}"]`).classList.add('hint')}}});
  scanReset()}
 
