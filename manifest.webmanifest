@@ -1,0 +1,17 @@
+{
+  "name": "Palabras y Amigos",
+  "short_name": "Palabras",
+  "description": "Actividades de lenguaje con pictogramas para alumnado sin lectoescritura",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F8FC",
+  "theme_color": "#1C7ED6",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

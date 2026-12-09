@@ -12,6 +12,15 @@ Todas las respuestas se eligen con pictogramas. Cada pictograma lleva su palabra
 - Otros: gris
 
 ## Uso
+Versión web: https://ismalogo.github.io/palabras-y-amigos/
+
+**Instalar como app** (funciona sin internet una vez abierta):
+- Android / Chrome: menú ⋮ → *Instalar aplicación* (o *Añadir a pantalla de inicio*).
+- iPad / iPhone (Safari): botón Compartir → *Añadir a pantalla de inicio*.
+- Ordenador (Chrome/Edge): icono de instalar en la barra de direcciones.
+
+**Acceso** (panel del profesional → Ajustes): táctil, mirada (selección por fijación con tiempo configurable) o barrido con pulsador (cualquier clic, toque, Espacio o Intro elige la casilla resaltada).
+
 Abre `index.html` en el navegador. No necesita servidor ni instalación.
 
 Para abrir el panel del profesional, mantén pulsado el engranaje.

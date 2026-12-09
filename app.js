@@ -42,13 +42,14 @@ const starSVG=(f='#F5B700')=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path 
 /* ---------- 3. ALMACENAMIENTO LOCAL ---------- */
 const KEY='palabras-amigos-v1',PKEY='palabras-amigos-fotos-v1';
 const newProfile=(name,chid='lumi')=>({id:'p'+Date.now().toString(36)+(Math.random()*1e4|0),name,ch:chid,bg:'cielo',
- lv:{voc:1,inf:1,fra:1,con:1,pra:1},set:{auto:true,sfx:true,music:false,calm:false,adapt:true,scan:false,scanMs:2500,n:5,rate:.9,img:'foto'},
+ lv:{voc:1,inf:1,fra:1,con:1,pra:1},set:{auto:true,sfx:true,music:false,calm:false,adapt:true,acc:'tactil',scan:false,scanMs:2500,dwellMs:1500,n:5,rate:.9,img:'foto'},
  st:{},stars:0,stk:[],log:[],strk:{}});
 let DB={profiles:[],active:null},PH={};
 try{DB=JSON.parse(localStorage.getItem(KEY))||DB}catch(e){}
 let legacyPH={};try{legacyPH=JSON.parse(localStorage.getItem(PKEY))||{}}catch(e){}
 if(!DB||!Array.isArray(DB.profiles))DB={profiles:[],active:null};
 if(!DB.profiles.length){const p=newProfile('Alumno 1');DB.profiles.push(p);DB.active=p.id}
+DB.profiles.forEach(p=>{if(!p.set.acc)p.set.acc=p.set.scan?'barrido':'tactil';if(!p.set.dwellMs)p.set.dwellMs=1500});
 let saveMsg='';
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));saveMsg=''}catch(e){saveMsg='No se ha podido guardar en este navegador.'}}
 const IDB={db:null,
@@ -283,7 +284,7 @@ function face(mood,a){const s=app.querySelector('.prompt svg.ch');if(s)s.outerHT
 function win(it,a,said,el){S.solved=true;if(S.first)record(true);S.first=false;if(S.boost>0)S.boost--;
  face('happy',a);sfx(true);const ph=pick(OKP),fb=$('#fb');fb.className='fb';fb.textContent=ph;
  speak([[said,el||null],[ph,null]]);
- nav({back:()=>go('area',S.a),next:nextItem,go:true,keep:1});setTimeout(()=>{if(prof()?.set.scan){$('#bNext').focus();scanIdx=-1}},50)}
+ nav({back:()=>go('area',S.a),next:nextItem,go:true,keep:1});setTimeout(()=>scanFocus($('#bNext')),60)}
 function miss(a,said,el){if(S.first){record(false);S.first=false}S.tries++;face('calm',a);sfx(false);const t=pick(NOP),fb=$('#fb');fb.className='fb calm';fb.textContent=t;speak([[said,el||null],[t,null]])}
 function nextItem(){S.i++;if(S.i>=S.items.length)return finish();render()}
 
@@ -350,11 +351,37 @@ function vEnd(){const a=AREAS.find(z=>z.id===S.a),p=prof(),E=S.end;setAccent(a.c
  app.innerHTML=`<div class="end">${ch(p.ch,'happy')}${strip('terminar','lg')}<div class="stars">${Array(E.n).fill(starSVG()).join('')}</div><div class="sticker emo">${E.sk}</div>${E.unl.length?'<p style="font-size:30px;margin:0">🔓</p>':''}${E.up?`<div class="dots big">${[1,2,3].map(i=>`<i class="${i<=p.lv[S.a]?'on':''}"></i>`).join('')}</div>`:''}</div>`;
  sfx(true);speak(msg);nav({back:()=>go('area',S.a),next:()=>start(S.a,S.act.id),nextLabel:'Otra vez',go:true})}
 
-/* ---------- 9. ACCESO POR PULSADOR (barrido) ---------- */
-let scanT=null,scanIdx=-1;
-function scanReset(){scanIdx=-1;clearInterval(scanT);scanT=null;document.querySelectorAll('.scanning').forEach(x=>x.classList.remove('scanning'));const p=prof();if(!p||!p.set.scan||!$('#panel').hidden)return;scanT=setInterval(scanTick,p.set.scanMs)}
-function scanTick(){const els=[...document.querySelectorAll('#app .scan:not(:disabled),#nav button:not(:disabled)')].filter(e=>e.offsetParent);if(!els.length)return;
- document.querySelectorAll('.scanning').forEach(x=>x.classList.remove('scanning'));scanIdx=(scanIdx+1)%els.length;const el=els[scanIdx];el.classList.add('scanning');el.focus({preventScroll:false})}
+/* ---------- 9. MODOS DE ACCESO: táctil · mirada · barrido con pulsador ---------- */
+const acc=()=>{const p=prof();return(p&&$('#panel').hidden&&$('#modal').hidden)?p.set.acc:'tactil'};
+const outside=t=>!t||!t.closest||!!t.closest('#gear,#panel,#modal');
+/* Barrido: el resaltado recorre las casillas solo; cualquier clic, toque o tecla (Espacio/Intro) elige la resaltada. */
+let scanT=null,scanIdx=-1,scanCur=null,synth=false,lastAct=0;
+const scanEls=()=>[...document.querySelectorAll('#app .scan:not(:disabled),#nav button:not(:disabled)')].filter(e=>e.offsetParent);
+function scanMark(el){document.querySelectorAll('.scanning').forEach(x=>x.classList.remove('scanning'));scanCur=el||null;if(el){el.classList.add('scanning');el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',behavior:'smooth'})}}
+function scanReset(){scanIdx=-1;clearInterval(scanT);scanT=null;scanMark(null);dwellStop();if(acc()!=='barrido')return;
+ const p=prof();setTimeout(()=>{if(acc()==='barrido'&&!scanCur&&scanIdx===-1)scanTick()},500);scanT=setInterval(scanTick,p.set.scanMs)}
+function scanTick(){const els=scanEls();if(!els.length)return;scanIdx=(scanIdx+1)%els.length;scanMark(els[scanIdx])}
+function scanFocus(el){if(acc()!=='barrido'||!el)return;clearInterval(scanT);scanIdx=scanEls().indexOf(el);scanMark(el);scanT=setInterval(scanTick,prof().set.scanMs)}
+function scanSelect(){const now=Date.now();if(now-lastAct<350)return;lastAct=now;const el=scanCur;if(!el||!el.isConnected||el.disabled)return;
+ synth=true;try{el.click()}finally{synth=false}
+ if(el.isConnected&&acc()==='barrido'){scanIdx=-1;clearInterval(scanT);scanMark(null);scanT=setInterval(scanTick,prof().set.scanMs);setTimeout(()=>{if(!scanCur)scanTick()},400)}}
+const block=e=>{e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()};
+['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','dblclick'].forEach(ev=>document.addEventListener(ev,e=>{if(synth||acc()!=='barrido'||outside(e.target))return;block(e)},{capture:true,passive:false}));
+document.addEventListener('click',e=>{if(synth||acc()!=='barrido'||outside(e.target))return;block(e);scanSelect()},true);
+document.addEventListener('contextmenu',e=>{if(acc()!=='barrido'||outside(e.target))return;block(e);scanSelect()},true);
+document.addEventListener('keydown',e=>{if(acc()!=='barrido'||outside(e.target))return;if(e.key===' '||e.key==='Enter'){block(e);if(!e.repeat)scanSelect()}},true);
+/* Mirada: fijar el puntero (ratón ocular) sobre una casilla el tiempo indicado la selecciona; una barra muestra el avance. */
+let dwEl=null,dwT=null,dwLock=0;
+function dwellStop(){clearTimeout(dwT);dwT=null;if(dwEl){dwEl.classList.remove('dwell');dwEl.style.removeProperty('--dw')}dwEl=null}
+let dwX=-1,dwY=-1,dwRe=null;
+function dwellAt(x,y){if(acc()!=='mirada')return;
+ const t=document.elementFromPoint(x,y),b=t&&t.closest&&!outside(t)?t.closest('#app button:not(:disabled),#nav button:not(:disabled)'):null;
+ if(b&&b===dwEl)return;dwellStop();if(!b)return;
+ const wait=dwLock-Date.now();if(wait>0){clearTimeout(dwRe);dwRe=setTimeout(()=>dwellAt(dwX,dwY),wait+20);return}
+ const ms=prof().set.dwellMs;dwEl=b;b.style.setProperty('--dw',ms+'ms');void b.offsetWidth;b.classList.add('dwell');
+ dwT=setTimeout(()=>{const el=dwEl;dwellStop();if(!el||!el.isConnected||el.disabled)return;dwLock=Date.now()+900;el.click();clearTimeout(dwRe);dwRe=setTimeout(()=>dwellAt(dwX,dwY),950)},ms)}
+document.addEventListener('pointermove',e=>{dwX=e.clientX;dwY=e.clientY;dwellAt(dwX,dwY)},true);
+document.addEventListener('pointerleave',dwellStop);
 
 /* ---------- 10. PANEL DEL PROFESIONAL (mantener pulsado el engranaje) ---------- */
 const gear=$('#gear');let holdT=null;
@@ -394,8 +421,12 @@ function drawPanel(){const p=prof(),S2=p?.set||{};
   <div class="row">Velocidad de voz <span class="seg">${[[.75,'Lenta'],[.9,'Normal'],[1.05,'Rápida']].map(([v,t])=>`<button class="pb ${S2.rate===v?'sel':''}" data-rate="${v}">${t}</button>`).join('')}</span><button class="pb" id="tVoz">Probar voz</button></div>
   ${hasTTS?'':'<p class="note">Este navegador no ofrece voz sintetizada.</p>'}
   <div class="row">Ítems por ronda <span class="seg">${[4,5,6,8].map(v=>`<button class="pb ${S2.n===v?'sel':''}" data-n="${v}">${v}</button>`).join('')}</span></div>
-  <div class="row"><label><input type="checkbox" id="sScan" ${S2.scan?'checked':''}> Barrido para pulsador</label> <span class="seg">${[[1500,'1,5 s'],[2500,'2,5 s'],[4000,'4 s']].map(([v,t])=>`<button class="pb ${S2.scanMs===v?'sel':''}" data-sm="${v}">${t}</button>`).join('')}</span></div>
-  <p class="note">Con barrido activo, el foco recorre los botones solo. El pulsador debe enviar la tecla Espacio o Intro.</p></section>`;
+  </section><section><h2>Acceso · ${esc(p.name)}</h2>
+  <div class="row"><span class="seg">${[['tactil','Táctil'],['mirada','Mirada'],['barrido','Barrido con pulsador']].map(([v,t])=>`<button class="pb ${S2.acc===v?'sel':''}" data-acc="${v}">${t}</button>`).join('')}</span></div>
+  ${S2.acc==='tactil'?'<p class="note">El alumno toca directamente el pictograma que elige.</p>':''}
+  ${S2.acc==='mirada'?`<div class="row">Tiempo de fijación <span class="seg">${[[1000,'1 s'],[1500,'1,5 s'],[2000,'2 s'],[3000,'3 s']].map(([v,t])=>`<button class="pb ${S2.dwellMs===v?'sel':''}" data-dw="${v}">${t}</button>`).join('')}</span></div><p class="note">Para lector ocular o ratón de cabeza que mueve el puntero. Al mantener la mirada sobre una casilla, una barra se llena y la casilla se selecciona sola. Sin clic.</p>`:''}
+  ${S2.acc==='barrido'?`<div class="row">Velocidad del barrido <span class="seg">${[[1500,'1,5 s'],[2500,'2,5 s'],[4000,'4 s'],[6000,'6 s']].map(([v,t])=>`<button class="pb ${S2.scanMs===v?'sel':''}" data-sm="${v}">${t}</button>`).join('')}</span></div><p class="note">El resaltado naranja recorre las casillas solo. Cualquier clic del pulsador (como clic de ratón), toque en la pantalla o tecla Espacio/Intro selecciona la casilla resaltada, esté donde esté el puntero. Para salir al panel, mantén pulsado el engranaje.</p>`:''}
+  </section>`;
  if(pTab==='progreso'&&p){const L=p.log;body=`<section><h2>Progreso de ${esc(p.name)}</h2><div class="scroll"><table><thead><tr><th>Área</th><th class="n">Nivel</th><th class="n">Ítems</th><th class="n">Acierto 1.er intento</th><th class="n">Rondas</th><th>Último día</th></tr></thead><tbody>
   ${AREAS.map(a=>{const s=stA(p,a.id);return`<tr><td>${a.t}</td><td class="n">${p.lv[a.id]}</td><td class="n">${s.n}</td><td class="n">${pct(s.ok,s.n)}</td><td class="n">${s.r}</td><td>${s.last||'—'}</td></tr>`}).join('')}</tbody></table></div></section>
   <section><h2>Últimas rondas</h2>${L.length?`<div class="scroll"><table><thead><tr><th>Día</th><th>Área</th><th>Actividad</th><th class="n">Nivel</th><th class="n">Aciertos 1.er intento</th></tr></thead><tbody>${L.slice(0,20).map(r=>`<tr><td>${esc(r.d)}</td><td>${esc(AREAS.find(a=>a.id===r.a)?.t||r.a)}</td><td>${esc(ACTS[r.a]?.find(x=>x.id===r.x)?.t||r.x)}</td><td class="n">${r.l}</td><td class="n">${r.ok}/${r.n}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Todavía no hay rondas terminadas.</p>'}</section>`}
@@ -421,10 +452,12 @@ function bindPanel(){const p=prof(),on=(id,ev,f)=>{const el=$(id);if(el)el[ev]=f
  on('#pDel','onclick',async()=>{if(await ask(`¿Borrar a ${p.name} y todo su progreso?`)){DB.profiles=DB.profiles.filter(x=>x!==p);if(!DB.profiles.length)DB.profiles.push(newProfile('Alumno 1'));DB.active=DB.profiles[0].id;save();header();drawPanel()}});
  panel.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{const [a,l]=b.dataset.lv.split(':');p.lv[a]=+l;strk(p,a).ok=0;save();drawPanel()});
  const chk=(id,k)=>on(id,'onchange',e=>{p.set[k]=e.target.checked;save();header();if(k==='music')music();drawPanel()});
- chk('#sAdapt','adapt');chk('#sAuto','auto');chk('#sSfx','sfx');chk('#sMus','music');chk('#sCalm','calm');chk('#sScan','scan');
+ chk('#sAdapt','adapt');chk('#sAuto','auto');chk('#sSfx','sfx');chk('#sMus','music');chk('#sCalm','calm');
  panel.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{p.set.rate=+b.dataset.rate;save();drawPanel()});
  panel.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{p.set.n=+b.dataset.n;save();drawPanel()});
  panel.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{p.set.scanMs=+b.dataset.sm;save();drawPanel()});
+ panel.querySelectorAll('[data-dw]').forEach(b=>b.onclick=()=>{p.set.dwellMs=+b.dataset.dw;save();drawPanel()});
+ panel.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{p.set.acc=b.dataset.acc;p.set.scan=b.dataset.acc==='barrido';save();drawPanel()});
  on('#tVoz','onclick',()=>speak('Hola. Así suena la voz de las instrucciones.'));
  on('#sImg','onchange',e=>{p.set.img=e.target.checked?'foto':'dibujo';save();drawPanel()});
  on('#fArea','onchange',e=>{fArea=e.target.value;fAct=ACTS[fArea][0].id;drawPanel()});
@@ -441,4 +474,10 @@ function bindPanel(){const p=prof(),on=(id,ev,f)=>{const el=$(id);if(el)el[ev]=f
   if(await ask('¿Sustituir todos los datos actuales por los del texto?')){DB=d;if(!prof())DB.active=DB.profiles[0].id;save();copyMsg='Datos restaurados.';header();drawPanel()}})}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden&&$('#modal').hidden)closePanel()});
 loadPhotos().then(render,render);
+/* App instalable (PWA): solo fuera del visor de Claude, p. ej. en GitHub Pages */
+if('serviceWorker' in navigator&&window.top===window&&/^https?:$/.test(location.protocol)&&!/claude\.ai|claudeusercontent/.test(location.hostname)){
+ const add=(tag,at)=>{const e=document.createElement(tag);Object.assign(e,at);document.head.appendChild(e)};
+ add('link',{rel:'manifest',href:'manifest.webmanifest'});add('link',{rel:'apple-touch-icon',href:'icons/apple-180.png'});
+ add('meta',{name:'theme-color',content:'#1C7ED6'});add('meta',{name:'apple-mobile-web-app-capable',content:'yes'});add('meta',{name:'mobile-web-app-capable',content:'yes'});add('meta',{name:'apple-mobile-web-app-title',content:'Palabras'});
+ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 }

@@ -248,6 +248,11 @@ body.calm *{animation:none!important;transition:none!important}
 .pc.talk{transform:scale(1.1);outline:6px solid var(--fz);outline-offset:3px;box-shadow:0 8px 18px rgba(0,0,0,.2);background:color-mix(in srgb,var(--fz) 14%,#fff);position:relative;z-index:1}
 body.calm .pc.talk{transform:none;outline-width:3px;box-shadow:none;background:#fff}
 @media(prefers-reduced-motion:reduce){.pc.talk{transform:none}}
+/* acceso por mirada y barrido */
+.dwell{position:relative;outline:4px solid var(--ac);outline-offset:3px}
+.dwell::after{content:"";position:absolute;left:10px;right:10px;bottom:6px;height:10px;border-radius:5px;background:var(--ac);transform-origin:left center;transform:scaleX(0);animation:dwfill var(--dw,1500ms) linear forwards;pointer-events:none;z-index:2}
+@keyframes dwfill{to{transform:scaleX(1)}}
+.scanning{box-shadow:0 0 0 10px rgba(255,140,0,.28)!important}
 </style>
 </head>
 <body data-bg="cielo">
