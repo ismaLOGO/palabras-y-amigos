@@ -277,7 +277,7 @@ function sceneParts(sc){const r=app.querySelector('.scn');if(!sc||!r)return[];
  const t=sc.k||sc.c||sc.s;return t?[[t,r]]:[]}
 function sceneSay(sc){if(!sc)return'';if(sc.k)return sc.k;if(sc.c)return sc.c;if(sc.p)return sc.p.join('. ');if(sc.d)return sc.d.filter(x=>x[1]!=='…').map(x=>x[1]).join('. ');if(sc.s)return sc.s.replace('___','…');return''}
 const qEl=()=>app.querySelector('.bub .q');
-function optParts(list,sel){const bs=app.querySelectorAll(sel);const out=[];list.forEach((t,i)=>{if(i)out.push(['o',null]);out.push([t,bs[i]])});return out}
+function optParts(list,sel){const bs=app.querySelectorAll(sel);const out=[];list.forEach((t,i)=>out.push([t,bs[i]]));return out}
 function bubble(q){return`<div class="bub"><div class="q">${strip(q,'sm')}</div><p class="fb" id="fb" aria-live="polite"></p></div>`}
 function playChoice(it,head,a,p){
  const sup=S.sup,n=Math.min(it.opts.length,it.n||nOpts(sup));
@@ -324,7 +324,9 @@ function drawBuild(it,a){const B=S.b;
  bo.className='opts n'+B.opts[B.idx].length;
  bo.innerHTML=B.opts[B.idx].map((o,i)=>`<button class="opt scan" data-bo="${i}" aria-label="${esc(say(o))}">${optHTML(o,B.opts[B.idx].length)}</button>`).join('');
  bo.querySelectorAll('[data-bo]').forEach(b=>b.onclick=()=>{const o=B.opts[B.idx][+b.dataset.bo];
-  if(o===it[s]){speak([[o,b]]);B.idx++;S.tries=0;if(B.idx>=B.slots.length){drawBuild(it,a);win(it,a,buildSay(it,B.slots))}else{drawBuild(it,a);setTimeout(()=>NAV.rep&&NAV.rep(),900)}}
+  if(o===it[s]){speak([[o,b]]);B.idx++;S.tries=0;if(B.idx>=B.slots.length){drawBuild(it,a);const g=B.slots.map(k=>it.g&&it.g[GI[k]]?it.g[GI[k]]:say(it[k])).join(' ');
+   const fin=document.createElement('div');fin.className='frasefin';fin.innerHTML=`<div class="ff">${B.slots.map(k=>`<span class="ffp">${strip(it[k],'lg')}</span>`).join('')}</div><p class="fft">${esc(say(g.charAt(0).toUpperCase()+g.slice(1)))}.</p>`;
+   app.querySelector('.stage').after(fin);win(it,a,B.slots.map((k,i)=>[it.g&&it.g[GI[k]]?it.g[GI[k]]:it[k],fin.querySelectorAll('.ffp')[i],i<B.slots.length-1?1:0]).map((x,i,arr)=>i===arr.length-1?[x[0]+'.',x[1]]:x));fin.scrollIntoView({block:'center',behavior:'smooth'})}else{drawBuild(it,a);setTimeout(()=>NAV.rep&&NAV.rep(),900)}}
   else{b.classList.add('no');b.disabled=true;miss(a,o,b);if(S.tries>=2){const k=B.opts[B.idx].indexOf(it[s]);bo.querySelector(`[data-bo="${k}"]`).classList.add('hint')}}});
  scanReset()}
 
