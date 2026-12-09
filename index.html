@@ -302,6 +302,32 @@ body.calm .pc.talk{transform:none;outline-width:3px;box-shadow:none;background:#
 .gorow.inp .gobtn{min-height:0;padding:8px}
 .tray.done:empty{display:none}
 @media(max-width:700px){.bmid{grid-template-columns:1fr}.opts.n2.wide,.opts.n3.wide,.opts.n4.wide{grid-template-columns:minmax(0,1fr)}}
+
+/* Color de fondo elegido en Ajustes */
+body[data-fondo]{background:var(--bg)!important}
+body[data-fondo=blanco]{color-scheme:light;--bg:#ffffff}
+body[data-fondo=crema]{color-scheme:light;--bg:#FFF4DC}
+body[data-fondo=azul]{color-scheme:light;--bg:#E3F0FF}
+body[data-fondo=verde]{color-scheme:light;--bg:#E2F5E6}
+body[data-fondo=rosa]{color-scheme:light;--bg:#FDE8EF}
+body[data-fondo=gris]{color-scheme:light;--bg:#E6E8EC}
+body[data-fondo=oscuro]{color-scheme:dark;--bg:#13171f}
+.sw-row{flex-wrap:wrap}
+.sw-b{display:inline-flex;align-items:center;gap:6px}
+.sw-b .sw{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:inline-block}
+.pan figure .pimg{display:block;width:100%;max-width:calc(230px*var(--k,1));max-height:calc(26vh*var(--k,1));object-fit:contain;border-radius:10px;margin:0 auto 6px}
+.pan figure:has(.pimg){flex:1 1 0;min-width:0}
+/* Alto contraste */
+body.hc{color-scheme:dark;--bg:#000;--card:#000;--ink:#fff;--soft:#fff;--line:#fff;--ac:#FFE500;--acs:#000;--ok:#5CFF8A;--hint:#FFE500;background:#000!important;color:#fff}
+body.hc .opt,body.hc .scn,body.hc .board,body.hc .card,body.hc .bslot,body.hc .frasefin,body.hc .line,body.hc .slot,body.hc .tile,body.hc .gobtn{border-width:5px;border-color:#fff;background:#000}
+body.hc .bub,body.hc .tray,body.hc .bslot.cur{border-width:5px;border-color:#FFE500;background:#000}
+body.hc .bub::before{border-right-color:#FFE500}
+body.hc .pc{border-width:6px}
+body.hc .opt.ok{border-color:#5CFF8A;background:#000}
+body.hc .opt.no{opacity:.25}
+body.hc .scanning,body.hc .opt:not(:disabled):hover,body.hc :focus-visible{outline:7px solid #FFE500!important;outline-offset:3px}
+body.hc #top,body.hc header{background:#000;color:#fff;border-color:#fff}
+body.hc .pc.talk{outline:6px solid #FFE500}
 </style>
 </head>
 <body data-bg="cielo">
@@ -322,7 +348,7 @@ body.calm .pc.talk{transform:none;outline-width:3px;box-shadow:none;background:#
 <section id="panel" hidden aria-label="Panel del profesional"></section>
 <div id="modal" hidden><div class="box"><p id="mMsg"></p><div class="row"><button class="pb" id="mNo">Cancelar</button><button class="pb dan" id="mYes">Confirmar</button></div></div></div>
 
-<script src="content.js"></script>
+<script src="lam2.js"></script><script src="content.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

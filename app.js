@@ -147,7 +147,7 @@ function speak(parts){hlClear();if(!parts)return;if(typeof parts==='string')part
    u.onboundary=e=>{if(tok!==spTok||(e.name&&e.name!=='word'))return;if(!gotB){gotB=true;hlT.forEach(clearTimeout);hlT=[]}hlSet(at(e.charIndex))};
    u.onstart=()=>{if(tok!==spTok)return;const cps=13*rate; // respaldo por tiempo si la voz no informa de cada palabra
     M.forEach(m=>{const stops=(P.txt.slice(0,m.at).match(/[.?!,…]/g)||[]).length;hlT.push(setTimeout(()=>{if(!gotB)hlSet(m.el)},m.at/cps*1000+stops*250))})};
-   u.onend=u.onerror=()=>{if(tok!==spTok)return;hlT.forEach(clearTimeout);hlT=[];hlSet(null);if(k+1<segs.length)hlT.push(setTimeout(()=>run(k+1),450))};
+   u.onend=u.onerror=()=>{if(tok!==spTok)return;hlT.forEach(clearTimeout);hlT=[];hlSet(null);if(k+1<segs.length)hlT.push(setTimeout(()=>run(k+1),prof()?.set.pause??450))};
    speechSynthesis.speak(u)}catch(e){}};
  run(0)}
 let AC=null;const ac=()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){AC=null}return AC};
@@ -230,6 +230,7 @@ const ACTS={
   {id:'odd',t:'¿Cuál no va?',k:'cuál',items:CON_ODD},{id:'tiempo',t:'El tiempo',k:'cuándo',items:CON_TIME,gen:genTime}],
  pra:[{id:'sit',t:'¿Qué hago?',k:'pensar',items:PRA_SIT},{id:'turn',t:'¿Qué dices?',k:'conversar',items:PRA_TURN},
   {id:'int',t:'¿Para qué habla?',k:'hablar',items:PRA_INT},{id:'pol',t:'Palabras amables',k:'gracias',items:PRA_POL}]};
+const FONDOS=[['auto','Automático','linear-gradient(135deg,#F4F8FC 50%,#13171f 50%)'],['blanco','Blanco','#ffffff'],['crema','Crema','#FFF4DC'],['azul','Azul suave','#E3F0FF'],['verde','Verde suave','#E2F5E6'],['rosa','Rosa suave','#FDE8EF'],['gris','Gris','#E6E8EC'],['oscuro','Oscuro','#13171f']];
 const BGS=[{id:'cielo',t:'Cielo',sw:'#EAF4FF',at:0},{id:'jardin',t:'Jardín',sw:'#d9f0db',at:3},{id:'mar',t:'Mar',sw:'#d3eef1',at:8},{id:'arena',t:'Arena',sw:'#f6e6c8',at:12}];
 const CHARS=[{id:'lumi',t:'Lumi',at:0},{id:'bobo',t:'Bobo',at:0},{id:'kiri',t:'Kiri',at:5}];
 
@@ -251,7 +252,7 @@ $('#bFs').onclick=async()=>{menuClose();const d=document.documentElement;
 document.addEventListener('fullscreenchange',()=>{if(!fsEl())document.body.classList.remove('fsx');fsSync()});document.addEventListener('webkitfullscreenchange',fsSync);
 function setAccent(c){document.documentElement.style.setProperty('--ac',c||'#1C7ED6');document.documentElement.style.setProperty('--acs',`color-mix(in srgb,${c||'#1C7ED6'} 14%,var(--card))`)}
 function header(){const p=prof();$('#who').innerHTML=p?`${ch(p.ch,'calm')}<span>${esc(p.name)}</span>`:'';$('#today').innerHTML=`${starSVG()}<span>${sessStars}</span>`;
- document.body.classList.toggle('calm',!!p?.set.calm);document.body.dataset.bg=p?.bg||'cielo'}
+ document.body.classList.toggle('calm',!!p?.set.calm);document.body.classList.toggle('hc',!!p?.set.hc);if(p?.set.fondo&&p.set.fondo!=='auto')document.body.dataset.fondo=p.set.fondo;else delete document.body.dataset.fondo;document.body.dataset.bg=p?.bg||'cielo'}
 /* Todo en una pantalla: si la actividad no cabe, se reduce de forma proporcional (nunca por debajo del 55 %). */
 function fit(){const st=app.style;st.removeProperty('--k');if(view!=='play'&&view!=='end')return;
  const need=()=>document.documentElement.scrollHeight-innerHeight;let k=1;
@@ -320,19 +321,21 @@ function vPlay(){const it=S.items[S.i],a=AREAS.find(z=>z.id===S.a),p=prof();setA
  const bb=app.querySelector('.bub');if(bb){bb.classList.add('tap');bb.onclick=()=>NAV.rep&&NAV.rep()}
  nav({back:()=>go('area',S.a),next:null,keep:1});
  if(S.sup===1||p.set.auto)setTimeout(()=>NAV.rep&&NAV.rep(),250)}
+const LS=src=>(typeof LAM2!=='undefined'&&LAM2[src])||src;
+const pan=x=>typeof x==='string'?x:(x.c||'');
 function sceneHTML(sc){if(!sc)return'';
- if(sc.i)return`<div class="scn"><img class="lam" src="${sc.i}" alt="">${sc.c?strip(sc.c,'sm'):''}</div>`;
+ if(sc.i)return`<div class="scn"><img class="lam" src="${LS(sc.i)}" alt="">${sc.c?strip(sc.c,'sm'):''}</div>`;
  if(sc.k)return`<div class="scn">${strip(sc.k,'xl')}</div>`;
  if(sc.c)return`<div class="scn">${strip(sc.c,'md')}</div>`;
- if(sc.p)return`<div class="scn"><div class="pan">${sc.p.map((x,i)=>`<figure><span class="n">${i+1}</span>${strip(x,'sm')}</figure>`).join('<span class="arr" aria-hidden="true">➜</span>')}</div></div>`;
+ if(sc.p)return`<div class="scn"><div class="pan">${sc.p.map((x,i)=>`<figure><span class="n">${i+1}</span>${typeof x==='object'&&x.i?`<img class="pimg" src="${LS(x.i)}" alt="">`:''}${pan(x)?strip(pan(x),'sm'):''}</figure>`).join('<span class="arr" aria-hidden="true">➜</span>')}</div></div>`;
  if(sc.d)return`<div class="scn"><div class="dlg">${sc.d.map((x,i)=>`<div class="say ${i%2?'r':'l'}">${card({key:x[0],label:T(x[0])},'sm')}<div class="sb">${x[1]==='…'?'<span class="dots3">…</span>':strip(x[1],'sm')}</div></div>`).join('')}</div></div>`;
  if(sc.s)return`<div class="scn">${strip(sc.s,'md')}</div>`;
  return''}
 function sceneParts(sc){const r=app.querySelector('.scn');if(!sc||!r)return[];
- if(sc.p)return sc.p.map((x,i)=>[x,r.querySelectorAll('.pan figure')[i]]);
+ if(sc.p)return sc.p.map((x,i)=>[pan(x),r.querySelectorAll('.pan figure')[i]]);
  if(sc.d){const sb=r.querySelectorAll('.say .sb');return sc.d.map((x,i)=>x[1]==='…'?null:[x[1],sb[i]]).filter(Boolean)}
  const t=sc.k||sc.c||sc.s;return t?[[t,r]]:[]}
-function sceneSay(sc){if(!sc)return'';if(sc.k)return sc.k;if(sc.c)return sc.c;if(sc.p)return sc.p.join('. ');if(sc.d)return sc.d.filter(x=>x[1]!=='…').map(x=>x[1]).join('. ');if(sc.s)return sc.s.replace('___','…');return''}
+function sceneSay(sc){if(!sc)return'';if(sc.k)return sc.k;if(sc.c)return sc.c;if(sc.p)return sc.p.map(pan).join('. ');if(sc.d)return sc.d.filter(x=>x[1]!=='…').map(x=>x[1]).join('. ');if(sc.s)return sc.s.replace('___','…');return''}
 const qEl=()=>app.querySelector('.bub .q');
 function optParts(list,sel){const bs=app.querySelectorAll(sel);const out=[];list.forEach((t,i)=>out.push([t,bs[i]]));return out}
 function bubble(q){return`<div class="bub"><div class="q">${strip(q,'sm')}</div><p class="fb" id="fb" aria-live="polite"></p></div>`}
@@ -375,7 +378,7 @@ function playBuild(it,head,a,p){const l=S.sup;
  const pools={qui:QUI,que:[...new Set(FR_BUILD.map(x=>x.que))],don:DON,cua:CUA};
  S.b={slots,idx:0,opts:slots.map(s=>shuf([it[s],...shuf(pools[s].filter(x=>x!==it[s])).slice(0,nOpts(l)-1)]))};
  app.innerHTML=`${head}<div class="stage build"><div class="prompt">${ch(a.ch,'calm')}${bubble(QW(slots[0],it.pl))}</div>
- <div class="bmid"><div class="scn"><img class="lam" src="${it.img}" alt=""></div><div class="board"><div class="bslots" id="bs"></div></div></div>
+ <div class="bmid"><div class="scn"><img class="lam" src="${LS(it.img)}" alt=""></div><div class="board"><div class="bslots" id="bs"></div></div></div>
  <div class="tray" id="bt"><div class="opts" id="bo"></div></div></div>`;
  NAV.rep=()=>{const s=S.b.slots[S.b.idx];speak(s?[[QW(s,it.pl),qEl()],...optParts(S.b.opts[S.b.idx],'#bo [data-bo]')]:buildSay(it,S.b.slots))};
  drawBuild(it,a)}
@@ -508,9 +511,14 @@ function drawPanel(){const p=prof(),S2=p?.set||{};
   <div class="row"><label><input type="checkbox" id="sSfx" ${S2.sfx?'checked':''}> Sonidos de acierto</label></div>
   <div class="row"><label><input type="checkbox" id="sMus" ${S2.music?'checked':''}> Música de fondo suave</label></div>
   <div class="row"><label><input type="checkbox" id="sCalm" ${S2.calm?'checked':''}> Modo baja estimulación (sin animaciones, colores suaves)</label></div>
-  <div class="row">Velocidad de voz <span class="seg">${[[.75,'Lenta'],[.9,'Normal'],[1.05,'Rápida']].map(([v,t])=>`<button class="pb ${S2.rate===v?'sel':''}" data-rate="${v}">${t}</button>`).join('')}</span><button class="pb" id="tVoz">Probar voz</button></div>
+  <div class="row"><label for="sRate">Velocidad de la voz</label><input type="range" id="sRate" min="0.4" max="1.6" step="0.05" value="${S2.rate||.9}" aria-describedby="vRate"><output id="vRate">${Math.round((S2.rate||.9)*100)} %</output><button class="pb" id="tVoz">Probar voz</button></div>
+  <p class="note">100 % es la velocidad normal de la voz del dispositivo; 50 % va al doble de lento. Se guarda para este alumno.</p>
+  <div class="row"><label for="sPause">Pausa entre la pregunta y las opciones</label><input type="range" id="sPause" min="0" max="3000" step="250" value="${S2.pause??450}"><output id="vPause">${((S2.pause??450)/1000).toLocaleString('es',{maximumFractionDigits:2})} s</output></div>
   ${hasTTS?'':'<p class="note">Este navegador no ofrece voz sintetizada.</p>'}
   <div class="row">Ítems por ronda <span class="seg">${[4,5,6,8].map(v=>`<button class="pb ${S2.n===v?'sel':''}" data-n="${v}">${v}</button>`).join('')}</span></div>
+  </section><section><h2>Pantalla · ${esc(p.name)}</h2>
+  <div class="row">Color de fondo <span class="seg sw-row">${FONDOS.map(([v,t,c])=>`<button class="pb sw-b ${(S2.fondo||'auto')===v?'sel':''}" data-fondo="${v}" aria-pressed="${(S2.fondo||'auto')===v}"><span class="sw" style="background:${c}"></span>${t}</button>`).join('')}</span></div>
+  <div class="row"><label><input type="checkbox" id="sHc" ${S2.hc?'checked':''}> Alto contraste (fondo negro, bordes blancos gruesos y resaltado amarillo) para baja visión</label></div>
   </section><section><h2>Idioma del alumno · ${esc(p.name)}</h2>
   <div class="row"><span class="seg">${Object.entries(LANGS).map(([v,t])=>`<button class="pb ${lang()===v?'sel':''}" data-lang="${v}">${t}</button>`).join('')}</span></div>
   <p class="note">Cambia los pictogramas escritos, las preguntas y la voz de las actividades. Este panel sigue en castellano.${hasTTS&&lang()!=='es'&&!hasVoice(lang())?' <b>Este dispositivo no tiene voz instalada para este idioma</b>: se leerá con otra voz. Se puede añadir en los ajustes de voz/texto a voz del sistema.':''} Las traducciones al catalán y al euskera conviene revisarlas con un hablante nativo.</p>
@@ -546,10 +554,13 @@ function bindPanel(){const p=prof(),on=(id,ev,f)=>{const el=$(id);if(el)el[ev]=f
  panel.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{const [a,l]=b.dataset.lv.split(':');p.lv[a]=+l;strk(p,a).ok=0;save();drawPanel()});
  const chk=(id,k)=>on(id,'onchange',e=>{p.set[k]=e.target.checked;save();header();if(k==='music')music();drawPanel()});
  chk('#sAdapt','adapt');chk('#sAuto','auto');chk('#sSfx','sfx');chk('#sMus','music');chk('#sCalm','calm');
- panel.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{p.set.rate=+b.dataset.rate;save();drawPanel()});
+ {const r=$('#sRate'),q=$('#sPause');if(r){r.oninput=()=>{p.set.rate=+r.value;$('#vRate').textContent=Math.round(p.set.rate*100)+' %'};r.onchange=()=>save()}
+  if(q){q.oninput=()=>{p.set.pause=+q.value;$('#vPause').textContent=(p.set.pause/1000).toLocaleString('es',{maximumFractionDigits:2})+' s'};q.onchange=()=>save()}}
  panel.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{p.set.n=+b.dataset.n;save();drawPanel()});
  panel.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{p.set.scanMs=+b.dataset.sm;save();drawPanel()});
  panel.querySelectorAll('[data-dw]').forEach(b=>b.onclick=()=>{p.set.dwellMs=+b.dataset.dw;save();drawPanel()});
+ panel.querySelectorAll('[data-fondo]').forEach(b=>b.onclick=()=>{p.set.fondo=b.dataset.fondo;save();header();drawPanel()});
+ {const h=$('#sHc');if(h)h.onchange=()=>{p.set.hc=h.checked;save();header();drawPanel()}}
  panel.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{p.set.lang=b.dataset.lang;save();drawPanel()});
  panel.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{p.set.acc=b.dataset.acc;p.set.scan=b.dataset.acc==='barrido';save();drawPanel()});
  on('#tVoz','onclick',()=>speak(RAW+({es:'Hola. Así suena la voz de las instrucciones.',en:'Hello. This is how the instructions sound.',ca:'Hola. Així sona la veu de les instruccions.',eu:'Kaixo. Horrela entzuten da jarraibideen ahotsa.'})[lang()]));
