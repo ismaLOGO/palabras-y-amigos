@@ -91,14 +91,14 @@ const starSVG=(f='#F5B700')=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path 
 /* ---------- 3. ALMACENAMIENTO LOCAL ---------- */
 const KEY='palabras-amigos-v1',PKEY='palabras-amigos-fotos-v1';
 const newProfile=(name,chid='lumi')=>({id:'p'+Date.now().toString(36)+(Math.random()*1e4|0),name,ch:chid,bg:'cielo',
- lv:{voc:1,inf:1,fra:1,con:1,pra:1},set:{auto:true,sfx:true,music:false,calm:false,adapt:true,acc:'tactil',scan:false,scanMs:2500,dwellMs:1500,n:5,rate:.9,img:'foto'},
+ lv:{voc:1,inf:1,fra:1,con:1,pra:1,com:1,son:1},mundo:[],set:{auto:true,sfx:true,music:false,calm:false,adapt:true,acc:'tactil',scan:false,scanMs:2500,dwellMs:1500,n:5,rate:.9,img:'foto'},
  st:{},stars:0,stk:[],log:[],strk:{}});
 let DB={profiles:[],active:null},PH={};
 try{DB=JSON.parse(localStorage.getItem(KEY))||DB}catch(e){}
 let legacyPH={};try{legacyPH=JSON.parse(localStorage.getItem(PKEY))||{}}catch(e){}
 if(!DB||!Array.isArray(DB.profiles))DB={profiles:[],active:null};
 if(!DB.profiles.length){const p=newProfile('Alumno 1');DB.profiles.push(p);DB.active=p.id}
-DB.profiles.forEach(p=>{if(!p.set.acc)p.set.acc=p.set.scan?'barrido':'tactil';if(!p.set.dwellMs)p.set.dwellMs=1500});
+DB.profiles.forEach(p=>{for(const a of ['com','son'])if(!p.lv[a])p.lv[a]=1;if(!Array.isArray(p.mundo))p.mundo=[];if(!p.set.acc)p.set.acc=p.set.scan?'barrido':'tactil';if(!p.set.dwellMs)p.set.dwellMs=1500});
 let saveMsg='';
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));saveMsg=''}catch(e){saveMsg='No se ha podido guardar en este navegador.'}}
 const IDB={db:null,
@@ -135,7 +135,7 @@ function speakPlan(parts){let txt='';const marks=[];
  return{txt,marks}}
 /* Dos entonaciones: la instrucción con voz normal; las opciones y lo que elige el alumno, más agudas y tras una pausa. */
 let spTok=0;const OPTSEL='.opt,.tile,.frasefin,.bslot,.slot,#line';
-function speak(parts){hlClear();if(!parts)return;if(typeof parts==='string')parts=[[parts,null]];
+function speak(parts){hlClear();if(!parts)return;if(typeof parts==='string')parts=[[parts,null]];if(modelNext){modelNext=false;const m=modelParts();if(m.length){parts=[...parts,...m];markModel(m)}}
  if(window.__spy)window.__spy(parts,speakPlan,hlSet);
  const segs=[];for(const pt of parts){if(!pt||!pt[0])continue;const st=pt[1]&&pt[1].closest&&pt[1].closest(OPTSEL)?'o':'i',L=segs[segs.length-1];if(L&&L.st===st)L.parts.push(pt);else segs.push({st,parts:[pt]})}
  if(!segs.length||!hasTTS)return;const tok=++spTok;try{speechSynthesis.cancel()}catch(e){}
@@ -219,20 +219,56 @@ function genFrase(l){const it=pick(FR_BUILD),ph=x=>[x.qui,x.que,l===3&&x.don?x.d
  d.push(ph({...it,que:others[0].que}));d.push(ph({...it,qui:pick(QUI.filter(q=>q!==it.qui))}));d.push(ph(others[1]));
  return{key:it.img,q:'¿qué frase es?',scene:{i:it.img},ord:1,opts:[ph(it),...d]}}
 
+/* --- Conciencia fonológica (castellano) --- */
+const deacc=w=>w.normalize('NFD').replace(/[̀-ͯ]/g,'');
+function sylls(w){w=w.toLowerCase();const t=[];for(let i=0;i<w.length;i++){const d=w.slice(i,i+2);if(d==='ch'||d==='ll'||d==='rr'){t.push(d);i++}else t.push(w[i])}
+ const isV=c=>/^[aeiouáéíóúü]$/.test(c),weak=c=>/^[iuü]$/.test(c),seq=[];
+ for(const c of t){const L=seq[seq.length-1],v=isV(c);
+  if(v&&L&&L.v&&(weak(c)||weak(L.s.slice(-1))))L.s+=c;else if(!v&&L&&!L.v)L.c.push(c);else seq.push(v?{v:1,s:c}:{v:0,c:[c]})}
+ const INS=/^(pr|br|tr|dr|cr|gr|fr|pl|bl|cl|gl|fl|kr|kl)$/,out=[];let on='';
+ seq.forEach((x,i)=>{if(x.v){on+=x.s;return}const cs=x.c;if(i===0){on=cs.join('');return}
+  if(i===seq.length-1){out.push(on+cs.join(''));on='';return}
+  let k;if(cs.length===1)k=0;else if(cs.length===2)k=INS.test(cs.join(''))?0:1;else if(cs.length===3)k=INS.test(cs.slice(1).join(''))?1:2;else k=2;
+  out.push(on+cs.slice(0,k).join(''));on=cs.slice(k).join('')});
+ if(on)out.push(on);return out.filter(Boolean)}
+const CONC='gato perro pato vaca caballo cerdo oveja pájaro pez ratón león elefante jirafa mariposa cocodrilo tortuga conejo rana mono oso gallina pelota globo muñeca tren avión barco camión moto helado tarta fresa melón naranja sopa uva pera sol luna estrella flor nube casa mano pie boca nariz ojo dedo pelo oreja niño niña bebé mamá papá abuelo abuela vaso botella cama caramelo ventana maleta pijama bota noche cuna'.split(' ');
+let WPOOL=null;function wpool(){if(WPOOL)return WPOOL;const ok=new Set([...OB.map(o=>o.w),...CONC,...RIMAS.flat()]);
+ WPOOL=[...ok].filter(w=>LEX[w]&&/^[a-zñáéíóúü]+$/.test(w)).map(w=>({w,s:sylls(w)}));return WPOOL}
+function genRima(l){const G=RIMAS.map(g=>g.filter(w=>LEX[w])).filter(g=>g.length>=2);if(!G.length)return null;
+ const g=pick(G),[a,b]=shuf(g),ot=shuf(G.filter(x=>x!==g).flat());return{key:a+b,q:`¿qué rima con ${a}?`,scene:{k:a},ord:1,opts:[b,...ot.slice(0,3)]}}
+function genSil(l){const P=wpool().filter(x=>x.s.length>=2),by={};P.forEach(x=>{const f=deacc(x.s[0]);(by[f]=by[f]||[]).push(x)});
+ const ks=Object.keys(by).filter(k=>by[k].length>=2);if(!ks.length)return null;const f=pick(ks),[a,b]=shuf(by[f]);if(deacc(a.w).slice(0,4)===deacc(b.w).slice(0,4))return null;
+ const ds=shuf(P.filter(x=>deacc(x.s[0])!==f&&(l===3||deacc(x.w[0])!==deacc(a.w[0]))));
+ return{key:a.w+b.w,q:`¿cuál empieza como ${a.w}?`,x:RAW+a.s[0]+'…',scene:{k:a.w},ord:1,opts:[b.w,...ds.slice(0,3).map(x=>x.w)]}}
+function genLarga(l){const P=wpool(),n=nOpts(l),larga=l===1||Math.random()<.5,gap=l===1?2:1;
+ for(let t=0;t<40;t++){const o=shuf(P).slice(0,n),ns=o.map(x=>x.s.length),best=larga?Math.max(...ns):Math.min(...ns),bi=ns.indexOf(best);
+  if(ns.filter(v=>v===best).length>1)continue;if(ns.some((v,i)=>i!==bi&&Math.abs(v-best)<gap))continue;
+  const dots=x=>l===1?`<span class="syl" aria-hidden="true">${x.s.map(()=>'<i></i>').join('')}</span>`:'';
+  const op=x=>l===1?{h:dots(x),t:x.w,below:1}:x.w;
+  return{key:o.map(x=>x.w).join(),q:larga?'¿cuál es más larga?':'¿cuál es más corta?',ord:1,opts:[op(o[bi]),...o.filter((_,i)=>i!==bi).map(op)]}}
+ return null}
+/* --- Mi mundo: fotos propias del alumno (casa, clase, familia) --- */
+const mKey=x=>'m:'+x.id;
+const mCard=(x,sz='lg')=>`<span class="pc f-${x.c||'n'} ${sz}" style="--L:${Math.max(4,x.w.length)}"><span class="im"><img src="${PH[mKey(x)]||''}" alt=""></span><b>${esc(x.w)}</b></span>`;
+function genMundo(l){const p=prof(),M=(p&&p.mundo||[]).filter(x=>PH[mKey(x)]);if(M.length<2)return null;
+ const o=shuf(M).slice(0,Math.min(M.length,nOpts(l)));return{key:o[0].id,q:'toca',x:RAW+o[0].w,qw:`<span class="qw"><span class="pc f-${o[0].c||'n'} sm noim"><b>${esc(o[0].w)}</b></span></span>`,ord:1,opts:o.map(x=>({c:mCard(x,'lg'),t:RAW+x.w}))}}
+
 /* ---------- 6. CATÁLOGO DE ACTIVIDADES ---------- */
 const ACTS={
  voc:[{id:'queEs',t:'¿Qué es?',k:'mirar',gen:genQueEs},{id:'paraQue',t:'¿Para qué sirve?',k:'cuchara',gen:genFun},
   {id:'grupos',t:'¿Dónde lo encontramos?',k:'comida',gen:genCat},{id:'rutinas',t:'Rutinas',k:'cepillo_de_dientes',type:'order',items:RUT},{id:'banco',t:'Mis cosas',k:'caja',type:'bank'}],
  inf:[{id:'lam',t:'Láminas',k:'pensar',items:INF_LAM},{id:'ce',t:'¿Qué pasa?',k:'explotar',items:INF_CE},{id:'need',t:'¿Qué necesita?',k:'necesita',items:INF_NEED},
-  {id:'emo',t:'¿Cómo se siente?',k:'contento',items:INF_EMO},{id:'hist',t:'Historias',k:'cuento',items:INF_HIST}],
+  {id:'emo',t:'¿Cómo se siente?',k:'contento',items:INF_EMO},{id:'por',t:'¿Por_qué?',k:'por_qué',items:INF_POR},{id:'men',t:'¿Qué piensa?',k:'pensar',items:INF_MEN},{id:'hist',t:'Historias',k:'cuento',items:INF_HIST}],
  fra:[{id:'build',t:'Construye la frase',k:'frase',type:'build',items:FR_BUILD},{id:'frase',t:'¿Qué frase es?',k:'mirar',gen:genFrase},
-  {id:'ord',t:'Ordena la frase',k:'ordena',type:'order',items:FR_ORD},{id:'comp',t:'¿Qué falta?',k:'falta',items:FR_COMP},
+  {id:'ord',t:'Ordena la frase',k:'ordena',type:'order',items:FR_ORD},{id:'sec',t:'Secuencias',k:'primero',type:'order',items:FR_SEC},{id:'comp',t:'¿Qué falta?',k:'falta',items:FR_COMP},
   {id:'trans',t:'NO y preguntas',k:'no',items:FR_TRANS},{id:'con',t:'Une frases',k:'y',items:FR_CON}],
  con:[{id:'colores',t:'Colores',k:'rojo',gen:genColor},{id:'formas',t:'Formas',k:'formas',gen:genForma},{id:'contr',t:'Contrarios',k:'contrario',gen:genOpp},
   {id:'cant',t:'Cantidad',k:'más',gen:genQty},{id:'pos',t:'¿Dónde está?',k:'dentro',gen:genPos},
   {id:'odd',t:'¿Cuál no es del grupo?',k:'cuál',items:CON_ODD},{id:'tiempo',t:'El tiempo',k:'cuándo',items:CON_TIME,gen:genTime}],
  pra:[{id:'sit',t:'¿Qué hago?',k:'pensar',items:PRA_SIT},{id:'turn',t:'¿Qué dices?',k:'conversar',items:PRA_TURN},
-  {id:'int',t:'¿Para qué habla?',k:'hablar',items:PRA_INT},{id:'pol',t:'Palabras amables',k:'gracias',items:PRA_POL}]};
+  {id:'int',t:'¿Para qué habla?',k:'hablar',items:PRA_INT},{id:'pol',t:'Palabras amables',k:'gracias',items:PRA_POL}],
+ com:[{id:'fun',t:'Pido y digo',k:'pedir',items:COM_FUN},{id:'mundo',t:'Mi mundo',k:'casa',gen:genMundo}],
+ son:[{id:'rima',t:'Rimas',k:'rima',gen:genRima},{id:'sil',t:'¿Cómo empieza?',k:'empezar',gen:genSil},{id:'larga',t:'¿Larga o corta?',k:'largo',gen:genLarga}]};
 const FONDOS=[['auto','Automático','linear-gradient(135deg,#F4F8FC 50%,#13171f 50%)'],['blanco','Blanco','#ffffff'],['crema','Crema','#FFF4DC'],['azul','Azul suave','#E3F0FF'],['verde','Verde suave','#E2F5E6'],['rosa','Rosa suave','#FDE8EF'],['gris','Gris','#E6E8EC'],['oscuro','Oscuro','#13171f']];
 const BGS=[{id:'cielo',t:'Cielo',sw:'#EAF4FF',at:0},{id:'jardin',t:'Jardín',sw:'#d9f0db',at:3},{id:'mar',t:'Mar',sw:'#d3eef1',at:8},{id:'arena',t:'Arena',sw:'#f6e6c8',at:12}];
 const CHARS=[{id:'lumi',t:'Lumi',at:0},{id:'bobo',t:'Bobo',at:0},{id:'kiri',t:'Kiri',at:5}];
@@ -245,6 +281,7 @@ menuT.onclick=e=>{e.stopPropagation();const o=!menu.classList.contains('open');m
 document.addEventListener('pointerdown',e=>{if(menu.classList.contains('open')&&!e.target.closest('#nav,#navT'))menuClose()},true);
 $('#bHome').onclick=()=>{menuClose();if(hasTTS)speechSynthesis.cancel();go(prof()?'home':'profiles')};
 $('#bBack').onclick=()=>{menuClose();NAV.back&&NAV.back()};$('#bNext').onclick=()=>{menuClose();NAV.next&&NAV.next()};$('#bRep').onclick=()=>{menuClose();NAV.rep?NAV.rep():speak(repText)};
+$('#bMod').onclick=()=>{menuClose();showModel()};
 /* Pantalla completa: oculta la cabecera y deja todo el espacio a los pictogramas (si el navegador no la permite, solo compacta) */
 const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
 function fsSync(){const on=!!fsEl()||document.body.classList.contains('fsx');document.body.classList.toggle('fs',on);$('#bFs span').textContent=on?'Salir de pantalla completa':'Pantalla completa'}
@@ -279,7 +316,7 @@ function vProfiles(){setAccent();repText='¿Quién va a jugar? Toca tu nombre.';
  nav({back:null,next:null})}
 function vHome(){const p=prof();if(!p)return go('profiles');setAccent();repText=`Hola, ${p.name}. Elige un juego.`;
  app.innerHTML=`<div class="hello">${ch(p.ch,'happy')}<div><h1>${esc(p.name)}</h1></div></div>
- <div class="grid">${AREAS.map(a=>`<button class="card area scan" style="--c:${a.c}" data-a="${a.id}" aria-label="${a.t}">${card({key:a.k,label:T(a.t)},'lg')}<span class="dots" aria-label="Nivel ${p.lv[a.id]}">${[1,2,3].map(i=>`<i class="${i<=p.lv[a.id]?'on':''}"></i>`).join('')}</span></button>`).join('')}
+ <div class="grid">${AREAS.filter(a=>!a.es||lang()==='es').map(a=>`<button class="card area scan" style="--c:${a.c}" data-a="${a.id}" aria-label="${a.t}">${card({key:a.k,label:T(a.t)},'lg')}<span class="dots" aria-label="Nivel ${p.lv[a.id]}">${[1,2,3].map(i=>`<i class="${i<=p.lv[a.id]?'on':''}"></i>`).join('')}</span></button>`).join('')}
  <button class="card scan" data-al="1" aria-label="Mis pegatinas"><span class="emo" style="font-size:64px">🌟</span><b>${p.stk.length}</b></button></div>`;
  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{speak([[AREAS.find(a=>a.id===b.dataset.a).t,null]]);go('area',b.dataset.a)});$('[data-al]').onclick=()=>go('album');
  nav({back:()=>go('profiles'),next:null})}
@@ -306,6 +343,7 @@ function vBank(){setAccent(AREAS[0].c);repText='Toca y escucha.';
 
 /* ---------- 8. MOTOR DE ACTIVIDADES ---------- */
 function buildItems(act,lvl,n){let out=[];
+ if(act.gen&&!act.items){const keys=new Set();for(let i=0;i<n*6&&out.length<n;i++){const it=act.gen(lvl);if(it&&!keys.has(it.key)){keys.add(it.key);out.push(it)}}return out}
  if(act.gen&&act.gen(lvl)){const keys=new Set();for(let i=0;i<n*6&&out.length<n;i++){const it=act.gen(lvl);if(it&&!keys.has(it.key)){keys.add(it.key);out.push(it)}}return out}
  let pool=act.items;if(act.type!=='build'){pool=[];for(let l=lvl;l>=1&&!pool.length;l--)pool=act.items.filter(x=>x.lvl===l)}
  return shuf(pool).slice(0,n)}
@@ -318,15 +356,25 @@ function record(ok){const p=prof(),st=stA(p,S.a),k=strk(p,S.a);st.n++;if(ok)st.o
  if(p.set.adapt){if(k.ok>=5&&p.lv[S.a]<3&&!S.levelUp){S.levelUp=true;k.ok=0}if(k.bad>=2){S.boost=2;k.bad=0}}save()}
 const lab=o=>typeof o==='string'?o:(o.t||'');
 function optHTML(o,n){if(typeof o==='string'){const c=cards(o).length;return strip(o,c===1?(n<=2?'xl':'lg'):c===2?'md':c<=4?'sm':'xs')}
- return`<span class="ph">${o.h}</span>${o.t?strip(o.t,'sm'):''}`}
+ if(o.c)return o.c;if(o.below)return`${strip(o.t,n<=2?'xl':'lg')}<span class="ph">${o.h}</span>`;return`<span class="ph">${o.h}</span>${o.t?strip(o.t,'sm'):''}`}
 function vPlay(){const it=S.items[S.i],a=AREAS.find(z=>z.id===S.a),p=prof();setAccent(a.c);
- if(!it){app.innerHTML='<p>No hay ítems en este nivel.</p>';return nav({back:()=>go('area',S.a)})}
+ if(!it){app.innerHTML=S.act.id==='mundo'?`<div class="hello">${ch(a.ch,'calm')}<div>${strip('mi mundo','md')}</div></div><p class="note big">Para jugar hacen falta al menos dos fotos. El adulto las añade en Ajustes (mantén pulsado el engranaje) › Mi mundo.</p>`:'<p>No hay ítems en este nivel.</p>';return nav({back:()=>go('area',S.a)})}
  S.sup=S.boost>0?1:S.lvl;S.tries=0;S.solved=false;S.first=true;
  const head=`<div class="prog"><span class="t">${card({key:S.act.k,label:T(S.act.t)},'xs')}<span class="lvl" aria-label="Nivel ${S.lvl}">${[1,2,3].map(i=>`<i class="${i<=S.lvl?'on':''}"></i>`).join('')}</span></span><span class="pd" aria-label="${S.i+1} de ${S.items.length}">${S.items.map((_,i)=>`<i class="${i<S.i?'done':i===S.i?'cur':''}"></i>`).join('')}</span></div>`;
  ({order:playOrder,build:playBuild}[S.act.type]||playChoice)(it,head,a,p);
  const bb=app.querySelector('.bub');if(bb){bb.classList.add('tap');bb.onclick=()=>NAV.rep&&NAV.rep()}
  nav({back:()=>go('area',S.a),next:null,keep:1});
- if(S.sup===1||p.set.auto)setTimeout(()=>NAV.rep&&NAV.rep(),250)}
+ if(p.set.modelo&&S.act.type!=='build'){const r0=NAV.rep;NAV.rep=()=>{modelNext=true;r0&&r0()}}
+ if(S.sup===1||p.set.auto||p.set.modelo)setTimeout(()=>NAV.rep&&NAV.rep(),250)}
+/* Modelado aumentativo: el adulto (la voz) señala la respuesta en los pictogramas antes de que responda el alumno */
+let modelNext=false;
+function modelParts(){if(view!=='play'||!S||S.solved)return[];
+ if(S.opts&&S.act.type!=='order'&&S.act.type!=='build'){const k=S.opts.findIndex(x=>x.ok),el=app.querySelector(`[data-o="${k}"]`);if(!el)return[];return[['mira',null],[lab(S.opts[k].o),el]]}
+ if(S.ord){const O=S.ord,used=new Set(),bt=[...app.querySelectorAll('#bank .tile')],out=[['mira',null]];
+  O.ref.forEach((t,i)=>{if(O.slots[i]!==null)return;const j=O.bank.findIndex((v,jj)=>!used.has(jj)&&O.toks[v]===t);if(j<0)return;used.add(j);out.push([t,bt[j]])});return out.length>1?out:[]}
+ return[]}
+function markModel(parts){app.querySelectorAll('.model').forEach(x=>x.classList.remove('model'));parts.forEach(p=>{if(p[1])p[1].classList.add('model')});setTimeout(()=>app.querySelectorAll('.model').forEach(x=>x.classList.remove('model')),parts.length*1600+1500)}
+function showModel(){const m=modelParts();if(!m.length)return;markModel(m);speak(m)}
 const LS=src=>(typeof LAM2!=='undefined'&&LAM2[src])||src;
 const pan=x=>typeof x==='string'?x:(x.c||'');
 function sceneHTML(sc){if(!sc)return'';
@@ -343,18 +391,18 @@ function sceneParts(sc){const r=app.querySelector('.scn');if(!sc||!r)return[];
  if(sc.d){const sb=r.querySelectorAll('.say .sb');return sc.d.map((x,i)=>x[1]==='…'?null:[x[1],sb[i]]).filter(Boolean)}
  const t=sc.k||sc.c||sc.s;return t?[[t,r]]:[]}
 function sceneSay(sc){if(!sc)return'';if(sc.k)return sc.k;if(sc.c)return sc.c;if(sc.p)return sc.p.map(pan).join('. ');if(sc.d)return sc.d.filter(x=>x[1]!=='…').map(x=>x[1]).join('. ');if(sc.s)return sc.s.replace('___','…');return''}
-const qEl=()=>app.querySelector('.bub .q');
+const qEl=()=>app.querySelector('.bub .q .strip')||app.querySelector('.bub .q');
 function optParts(list,sel){const bs=app.querySelectorAll(sel);const out=[];list.forEach((t,i)=>out.push([t,bs[i]]));return out}
-function bubble(q){return`<div class="bub"><div class="q">${strip(q,'sm')}</div><p class="fb" id="fb" aria-live="polite"></p></div>`}
+function bubble(q,qw){return`<div class="bub"><div class="q">${strip(q,'sm')}${qw||''}</div><p class="fb" id="fb" aria-live="polite"></p></div>`}
 function playChoice(it,head,a,p){
  const sup=S.sup,n=Math.min(it.opts.length,it.n||nOpts(sup));
  const ds=it.ord?it.opts.slice(1):shuf(it.opts.slice(1));const opts=shuf([{o:it.opts[0],ok:1},...ds.slice(0,n-1).map(o=>({o}))]);S.opts=opts;
  const readOpts=(sup===1||p.set.auto)?' ¿'+opts.map(x=>say(lab(x.o))).join(', o ')+'?':'';
  const sayQ=[sceneSay(it.scene),it.q].filter(Boolean).join('. ');
  const multi=opts.some(x=>typeof x.o==='string'&&cards(x.o).length>2);
- app.innerHTML=`${head}<div class="stage${it.scene?' two':''}"><div class="prompt">${ch(a.ch,'calm')}${bubble(it.q)}</div>${sceneHTML(it.scene)}
+ app.innerHTML=`${head}<div class="stage${it.scene?' two':''}"><div class="prompt">${ch(a.ch,'calm')}${bubble(it.q,it.qw)}</div>${sceneHTML(it.scene)}
  <div class="tray"><div class="opts n${opts.length} ${multi?'wide':''}">${opts.map((x,i)=>`<button class="opt scan" data-o="${i}" aria-label="${esc(say(lab(x.o)))}">${optHTML(x.o,opts.length)}</button>`).join('')}</div></div></div>`;
- NAV.rep=()=>speak([...sceneParts(it.scene),[it.q,qEl()],...(readOpts?optParts(opts.map(x=>lab(x.o)),'#app .opts [data-o]'):[])]);
+ NAV.rep=()=>speak([...sceneParts(it.scene),[it.q,qEl()],...(it.x?[[it.x,null]]:[]),...(readOpts?optParts(opts.map(x=>lab(x.o)),'#app .opts [data-o]'):[])]);
  app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>answer(+b.dataset.o,b,it,a))}
 function answer(i,b,it,a){if(S.solved||b.disabled)return;const x=S.opts[i];
  if(x.ok){b.classList.add('ok');app.querySelectorAll('.opt').forEach(y=>{if(y!==b)y.disabled=true});win(it,a,lab(x.o),b)}
@@ -407,18 +455,20 @@ function drawBuild(it,a){const B=S.b;
 function playOrder(it,head,a,p){const lg=lang(),trT=t=>lg==='es'?t.split(' / '):T(t,lg).split(' / ').map(x=>RAW+x);
  const ref=trT(it.toks.join(' / ')),alts=it.alt.map(x=>trT(x).join(' / ')),n=ref.length;let bank=shuf([...Array(n).keys()]);
  if(n>1&&bank.every((v,i)=>v===i))bank.push(bank.shift());
-  S.ord={toks:ref,ref,alts,bank,slots:Array(n).fill(null),fix:Array(n).fill(false),ghost:S.sup===1,guide:(p.set.guia||'nivel1')==='siempre'||((p.set.guia||'nivel1')==='nivel1'&&S.sup===1)};
+  S.ord={im:it.im||null,seq:!!it.seq,toks:ref,ref,alts,bank,slots:Array(n).fill(null),fix:Array(n).fill(false),ghost:S.sup===1,guide:(p.set.guia||'nivel1')==='siempre'||((p.set.guia||'nivel1')==='nivel1'&&S.sup===1)};
  if(S.sup===2&&n>3){S.ord.slots[0]=0;S.ord.fix[0]=true;S.ord.bank=bank.filter(x=>x!==0)}
- const q=it.q?'ordena '+it.q:'ordena la frase';
+ const q=it.seq?'ordena la historia':it.q?'ordena '+it.q:'ordena la frase';
  app.innerHTML=`${head}<div class="stage"><div class="prompt">${ch(a.ch,'calm')}${bubble(q)}</div><div><div class="line" id="line"></div><div class="tray"><div class="bank" id="bank"></div></div></div></div>`;
- NAV.rep=()=>speak([[q,qEl()],...(S.sup===1?S.ord.ref.map((t,i)=>[t,app.querySelectorAll('#line .slot')[i]]):[])]);drawOrder(it,a)}
-const tileH=t=>strip(t,'sm');
+ NAV.rep=()=>speak([[q,qEl()],...(S.sup===1?S.ord.ref.map((t,i)=>{const sl=app.querySelectorAll('#line .slot')[i];return[t,sl&&(sl.querySelector('.tile,.ghost')||sl)]}):[])]);drawOrder(it,a)}
+const SEQL=n=>n===3?['primero','después','al final']:['primero','después','después','al final'];
+const tileH=(t,v)=>{const O=S&&S.ord,im=O&&O.im&&v!=null?O.im[v]:'';return(im?`<img class="timg" src="${LS(im)}" alt="">`:'')+strip(t,im?'xs':'sm')};
+const seqLab=i=>{const O=S.ord;return O.seq?`<span class="sql">${strip(SEQL(O.ref.length)[i],'xs')}</span>`:`<span class="num">${i+1}</span>`};
 function drawOrder(it,a){const O=S.ord,line=$('#line'),bank=$('#bank');
- line.innerHTML=O.slots.map((v,i)=>v===null?`<div class="slot" data-s="${i}"><span class="num">${i+1}</span>${O.ghost?`<span class="ghost">${tileH(O.toks[i])}</span>`:''}</div>`:`<div class="slot" data-s="${i}"><button class="tile scan ${O.fix[i]?'fix':''}" data-from="s" data-i="${i}" ${O.fix[i]||S.solved?'disabled':''}>${tileH(O.toks[v])}</button></div>`).join('');
+ line.classList.toggle('seq',O.seq);line.innerHTML=O.slots.map((v,i)=>v===null?`<div class="slot" data-s="${i}">${seqLab(i)}${O.ghost?`<span class="ghost">${tileH(O.toks[i],i)}</span>`:''}</div>`:`<div class="slot" data-s="${i}">${O.seq?seqLab(i):''}<button class="tile scan ${O.fix[i]?'fix':''}" data-from="s" data-i="${i}" ${O.fix[i]||S.solved?'disabled':''}>${tileH(O.toks[v],v)}</button></div>`).join('');
  /* autoguiado: solo se puede tocar la pieza que va en el siguiente hueco; las demás quedan apagadas */
  const G=O.guide&&!S.solved,nx=O.slots.indexOf(null),okJ=G?O.bank.findIndex(v=>O.toks[v]===O.ref[nx]):-1;
  if(G){line.querySelectorAll('.tile').forEach(t=>t.disabled=true);const ns=line.querySelector(`[data-s="${nx}"]`);if(ns)ns.classList.add('next')}
- bank.innerHTML=O.bank.map((v,j)=>`<button class="tile scan ${G?(j===okJ?'hint':'off'):''}" data-from="b" data-i="${j}" ${S.solved||(G&&j!==okJ)?'disabled':''}>${tileH(O.toks[v])}</button>`).join('');
+ bank.innerHTML=O.bank.map((v,j)=>`<button class="tile scan ${G?(j===okJ?'hint':'off'):''}" data-from="b" data-i="${j}" ${S.solved||(G&&j!==okJ)?'disabled':''}>${tileH(O.toks[v],v)}</button>`).join('');
  [...app.querySelectorAll('.tile:not(:disabled)')].forEach(t=>bindTile(t,it,a));scanReset()}
 function place(fromBank,idx,slot){const O=S.ord;
  if(fromBank){const v=O.bank[idx];if(slot==null||O.guide)slot=O.slots.indexOf(null);if(slot<0||O.fix[slot])return;if(O.slots[slot]!==null)O.bank.push(O.slots[slot]);O.slots[slot]=v;O.bank.splice(idx,1);speak(say(O.toks[v]))}
@@ -433,7 +483,9 @@ function bindTile(t,it,a){let sx,sy,drag=null,moved=false;const fromBank=t.datas
 function slotAt(e){const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest('.slot')}
 function after(it,a){const O=S.ord;drawOrder(it,a);if(O.slots.includes(null))return;
  const txt=O.slots.map(v=>O.toks[v]).join(' / '),ok=[O.ref.join(' / '),...O.alts];
- if(ok.includes(txt)){S.solved=true;O.fix=O.fix.map(()=>true);drawOrder(it,a);win(it,a,O.slots.map(v=>O.toks[v]).join(' '),$('#line'));return}
+ if(ok.includes(txt)){S.solved=true;O.fix=O.fix.map(()=>true);drawOrder(it,a);
+  if(O.seq){const L=SEQL(O.ref.length),sl=app.querySelectorAll('#line .slot'),lg=lang();win(it,a,O.slots.flatMap((v,i)=>[[L[i],sl[i].querySelector('.sql')],[O.toks[v],sl[i].querySelector('.tile')||sl[i]]]));return}
+  win(it,a,O.slots.map(v=>O.toks[v]).join(' '),$('#line'));return}
  miss(a);O.slots=O.slots.map((v,i)=>{if(O.toks[v]===O.ref[i]){O.fix[i]=true;return v}O.bank.push(v);return null});
  if(S.tries>=2)O.ghost=true;drawOrder(it,a)}
 
@@ -506,7 +558,7 @@ function textsOf(act){const T=[],w=v=>{if(typeof v==='string')T.push(v);else if(
  w(act.items||[]);return T}
 function keysOf(act){const m=new Map();for(const t of textsOf(act))for(const c of cards(t,'es'))if(c.key!=='___'&&!m.has(c.key))m.set(c.key,c.label);return[...m.entries()]}
 function drawPanel(){const p=prof(),S2=p?.set||{};
- const tb=[['alumno','Alumnos'],['niveles','Niveles'],['ajustes','Ajustes'],['progreso','Progreso'],['fotos','Fotos'],['copia','Copia de seguridad']];
+ const tb=[['alumno','Alumnos'],['niveles','Niveles'],['ajustes','Ajustes'],['progreso','Progreso'],['fotos','Fotos'],['mundo','Mi mundo'],['copia','Copia de seguridad']];
  let body='';
  if(pTab==='alumno')body=`<section><h2>Alumno activo</h2><div class="row"><select id="pSel" aria-label="Alumno activo">${DB.profiles.map(x=>`<option value="${x.id}" ${x.id===DB.active?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
   ${p?`<div class="row"><label>Nombre o código <input type="text" id="pName" value="${esc(p.name)}" maxlength="30"></label><button class="pb" id="pRen">Guardar nombre</button></div>
@@ -526,6 +578,8 @@ function drawPanel(){const p=prof(),S2=p?.set||{};
   <div class="row"><label for="sPause">Pausa entre la pregunta y las opciones</label><input type="range" id="sPause" min="0" max="3000" step="250" value="${S2.pause??450}"><output id="vPause">${((S2.pause??450)/1000).toLocaleString('es',{maximumFractionDigits:2})} s</output></div>
   ${hasTTS?'':'<p class="note">Este navegador no ofrece voz sintetizada.</p>'}
   <div class="row">Ítems por ronda <span class="seg">${[4,5,6,8].map(v=>`<button class="pb ${S2.n===v?'sel':''}" data-n="${v}">${v}</button>`).join('')}</span></div>
+  <div class="row"><label><input type="checkbox" id="sMod" ${S2.modelo?'checked':''}> Modelado: antes de cada respuesta, la voz dice la respuesta y se señala en los pictogramas</label></div>
+  <p class="note">También se puede pedir el modelo en un ítem concreto desde el menú ⋯ › Modelo.</p>
   <div class="row">Ordena la frase · modo autoguiado <span class="seg">${[['nunca','Nunca'],['nivel1','Solo en nivel 1'],['siempre','Siempre']].map(([v,t])=>`<button class="pb ${(S2.guia||'nivel1')===v?'sel':''}" data-guia="${v}">${t}</button>`).join('')}</span></div>
   <p class="note">En modo autoguiado solo se enciende la pieza que va en el siguiente hueco; las demás no se pueden tocar, así no se acierta por azar.</p>
   </section><section><h2>Pantalla · ${esc(p.name)}</h2>
@@ -551,6 +605,11 @@ function drawPanel(){const p=prof(),S2=p?.set||{};
   <p class="note" id="fMsg">Pulsa «Cambiar» para poner una foto (por ejemplo, del objeto real del alumno). Sustituye al pictograma en todas las actividades; la palabra y el color se mantienen. Fotos guardadas en este navegador: ${Object.keys(PH).length}.</p>
   <div class="slots">${ks.map(([k,l])=>`<div class="slotc">${card({key:k,label:l},'md')}<small>${PH[k]?'Foto propia':LEX[k]?'ARASAAC':'Sin pictograma'}</small><div class="row"><button class="pb" data-fk="${esc(k)}">Cambiar</button>${PH[k]?`<button class="pb dan" data-fd="${esc(k)}">Quitar</button>`:''}</div></div>`).join('')}</div>
   <input type="file" id="fFile" accept="image/*" class="vis" tabindex="-1" aria-hidden="true"></section>`}
+ if(pTab==='mundo'&&p){const M=p.mundo||[];
+  body=`<section><h2>Mi mundo · ${esc(p.name)}</h2><p class="note">Fotos de su casa, su clase y su familia para la actividad «Mi mundo» (área Comunicar). Escribe la palabra que dirá la voz, elige el color de la clave Fitzgerald y pulsa «Añadir foto». Hacen falta al menos dos fotos.</p>
+  <div class="row"><input id="mW" maxlength="30" placeholder="Palabra: mi cama, abuela Rosa…" aria-label="Palabra"><select id="mC" aria-label="Color"><option value="n">Cosa o lugar (naranja)</option><option value="p">Persona (amarillo)</option><option value="v">Acción (verde)</option><option value="d">Cómo es (azul)</option></select><button class="pb" id="mAdd">Añadir foto</button></div>
+  <p class="note" id="mMsg">${M.length} fotos.</p><div class="slots">${M.map(x=>`<div class="slotc">${mCard(x,'md')}<div class="row"><button class="pb dan" data-md="${x.id}">Quitar</button></div></div>`).join('')}</div>
+  <input type="file" id="mFile" accept="image/*" class="vis" tabindex="-1" aria-hidden="true"></section>`}
  if(pTab==='copia')body=`<section><h2>Copia de seguridad</h2><p class="note">Los datos viven en este navegador. Copia el texto y guárdalo; pégalo aquí para restaurarlo en otro equipo. Las fotos no se incluyen.</p>
   <div class="row"><button class="pb pri" id="cCopy">Copiar datos</button><span id="cMsg">${esc(copyMsg)}</span></div><textarea id="cTxt" aria-label="Datos">${esc(JSON.stringify(DB))}</textarea><div class="row"><button class="pb dan" id="cImp">Restaurar desde el texto</button></div></section>`;
  panel.innerHTML=`<div class="wrap"><header><h1>Panel del profesional</h1><button class="pb pri" id="pClose">Cerrar panel</button></header>${saveMsg?`<p class="note">${esc(saveMsg)}</p>`:''}
@@ -561,11 +620,11 @@ function bindPanel(){const p=prof(),on=(id,ev,f)=>{const el=$(id);if(el)el[ev]=f
  on('#pSel','onchange',e=>{DB.active=e.target.value;save();header();drawPanel()});
  on('#pRen','onclick',()=>{const v=$('#pName').value.trim();if(v){p.name=v;save();header();drawPanel()}});
  on('#nAdd','onclick',()=>{const v=$('#nName').value.trim();if(!v)return $('#nName').focus();const n=newProfile(v);DB.profiles.push(n);DB.active=n.id;save();header();drawPanel()});
- on('#pReset','onclick',async()=>{if(await ask(`¿Reiniciar todo el progreso de ${p.name}?`)){Object.assign(p,{lv:{voc:1,inf:1,fra:1,con:1,pra:1},st:{},stars:0,stk:[],log:[],strk:{},bg:'cielo'});if(p.ch==='kiri')p.ch='lumi';save();drawPanel()}});
+ on('#pReset','onclick',async()=>{if(await ask(`¿Reiniciar todo el progreso de ${p.name}?`)){Object.assign(p,{lv:{voc:1,inf:1,fra:1,con:1,pra:1,com:1,son:1},st:{},stars:0,stk:[],log:[],strk:{},bg:'cielo'});if(p.ch==='kiri')p.ch='lumi';save();drawPanel()}});
  on('#pDel','onclick',async()=>{if(await ask(`¿Borrar a ${p.name} y todo su progreso?`)){DB.profiles=DB.profiles.filter(x=>x!==p);if(!DB.profiles.length)DB.profiles.push(newProfile('Alumno 1'));DB.active=DB.profiles[0].id;save();header();drawPanel()}});
  panel.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{const [a,l]=b.dataset.lv.split(':');p.lv[a]=+l;strk(p,a).ok=0;save();drawPanel()});
  const chk=(id,k)=>on(id,'onchange',e=>{p.set[k]=e.target.checked;save();header();if(k==='music')music();drawPanel()});
- chk('#sAdapt','adapt');chk('#sAuto','auto');chk('#sSfx','sfx');chk('#sMus','music');chk('#sCalm','calm');
+ chk('#sAdapt','adapt');chk('#sMod','modelo');chk('#sAuto','auto');chk('#sSfx','sfx');chk('#sMus','music');chk('#sCalm','calm');
  {const r=$('#sRate'),q=$('#sPause');if(r){r.oninput=()=>{p.set.rate=+r.value;$('#vRate').textContent=Math.round(p.set.rate*100)+' %'};r.onchange=()=>save()}
   if(q){q.oninput=()=>{p.set.pause=+q.value;$('#vPause').textContent=(p.set.pause/1000).toLocaleString('es',{maximumFractionDigits:2})+' s'};q.onchange=()=>save()}}
  panel.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{p.set.n=+b.dataset.n;save();drawPanel()});
@@ -582,6 +641,12 @@ function bindPanel(){const p=prof(),on=(id,ev,f)=>{const el=$(id);if(el)el[ev]=f
  on('#fAct','onchange',e=>{fAct=e.target.value;drawPanel()});
  panel.querySelectorAll('[data-fk]').forEach(b=>b.onclick=()=>{fKey=b.dataset.fk;const fi=$('#fFile');fi.value='';fi.click()});
  panel.querySelectorAll('[data-fd]').forEach(b=>b.onclick=async()=>{await setPhoto(b.dataset.fd,null);drawPanel()});
+ on('#mAdd','onclick',()=>{const w=$('#mW').value.trim();if(!w){$('#mMsg').textContent='Escribe primero la palabra.';return $('#mW').focus()}const fi=$('#mFile');fi.value='';fi.click()});
+ panel.querySelectorAll('[data-md]').forEach(b=>b.onclick=async()=>{const x=p.mundo.find(y=>y.id===b.dataset.md);if(!x)return;await setPhoto(mKey(x),null);p.mundo=p.mundo.filter(y=>y!==x);save();drawPanel()});
+ on('#mFile','onchange',e=>{const f=e.target.files[0],w=$('#mW').value.trim(),c=$('#mC').value;if(!f||!w)return;const img=new Image(),u=URL.createObjectURL(f);
+  img.onload=async()=>{const s=Math.min(1,480/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(u);
+   const x={id:Date.now().toString(36)+(Math.random()*1e4|0),w,c};if(!await setPhoto(mKey(x),cv.toDataURL('image/jpeg',.8))){$('#mMsg').textContent='No queda espacio en este navegador para más fotos.';return}
+   p.mundo.push(x);save();drawPanel()};img.src=u});
  on('#fFile','onchange',e=>{const f=e.target.files[0];if(!f||!fKey)return;const k=fKey,img=new Image(),u=URL.createObjectURL(f);
   img.onload=async()=>{const s=Math.min(1,480/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);
    if(!await setPhoto(k,c.toDataURL('image/jpeg',.8))){$('#fMsg').textContent='No queda espacio en este navegador para más fotos.';return}drawPanel()};
