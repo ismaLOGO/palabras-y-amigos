@@ -662,5 +662,6 @@ if('serviceWorker' in navigator&&window.top===window&&/^https?:$/.test(location.
  const add=(tag,at)=>{const e=document.createElement(tag);Object.assign(e,at);document.head.appendChild(e)};
  add('link',{rel:'manifest',href:'manifest.webmanifest'});add('link',{rel:'apple-touch-icon',href:'icons/apple-180.png'});
  add('meta',{name:'theme-color',content:'#1C7ED6'});add('meta',{name:'apple-mobile-web-app-capable',content:'yes'});add('meta',{name:'mobile-web-app-capable',content:'yes'});add('meta',{name:'apple-mobile-web-app-title',content:'Palabras'});
- window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+ const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl&&view!=='play'){rl=true;location.reload()}});
+ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{}))}
 }
