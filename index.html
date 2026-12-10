@@ -320,6 +320,9 @@ body[data-fondo=oscuro]{color-scheme:dark;--bg:#13171f}
 .langsel{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin:0 auto 18px}
 .langsel .lsl{font-size:28px}
 .langsel .pb{font-size:20px;padding:10px 18px;border-radius:999px}
+.tile.off{opacity:.3;filter:grayscale(.6)}
+.tile.hint{border-color:var(--hint);box-shadow:0 0 0 6px color-mix(in srgb,var(--hint) 40%,transparent)}
+.slot.next{border-color:var(--ac);border-style:solid;box-shadow:0 0 0 5px color-mix(in srgb,var(--ac) 25%,transparent)}
 /* Alto contraste */
 body.hc{color-scheme:dark;--bg:#000;--card:#000;--ink:#fff;--soft:#fff;--line:#fff;--ac:#FFE500;--acs:#000;--ok:#5CFF8A;--hint:#FFE500;background:#000!important;color:#fff}
 body.hc .opt,body.hc .scn,body.hc .board,body.hc .card,body.hc .bslot,body.hc .frasefin,body.hc .line,body.hc .slot,body.hc .tile,body.hc .gobtn{border-width:5px;border-color:#fff;background:#000}

@@ -164,7 +164,7 @@ function genFun(l){const f=pick(FUN),o=f.o,ex=FUN.filter(x=>x!==f).map(x=>x.o);
  const pool=l===1?shuf(ex.filter(x=>x.cat!==o.cat)):shuf(ex.filter(x=>x.cat===o.cat)).concat(shuf(ex.filter(x=>x.cat!==o.cat)));
  return{key:f.fn,q:`¿qué usas para ${f.fn}?`,ord:1,opts:[o.w,...pool.map(x=>x.w)]}}
 function genCat(l){const o=pick(OB),cs=Object.keys(CATS);
- return{key:o.w,q:'¿dónde va?',scene:{k:o.w},ord:1,opts:[o.cat,...shuf(cs.filter(c=>c!==o.cat))].map(c=>CATS[c])}}
+ return{key:o.w,q:'¿dónde lo encontramos?',scene:{k:o.w},ord:1,opts:[o.cat,...shuf(cs.filter(c=>c!==o.cat))].map(c=>CATS[c])}}
 function shapeSVG(sh,col,big){const s=big?1:.55,c=50,r=40*s;let d;
  if(sh==='círculo')d=`<circle cx="50" cy="50" r="${r}"/>`;
  else if(sh==='cuadrado')d=`<rect x="${c-r*.88}" y="${c-r*.88}" width="${r*1.76}" height="${r*1.76}" rx="4"/>`;
@@ -173,6 +173,9 @@ function shapeSVG(sh,col,big){const s=big?1:.55,c=50,r=40*s;let d;
  return`<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="${col}" stroke="#1b2130" stroke-width="3" stroke-linejoin="round">${d}</g></svg>`}
 const FEM={rojo:'roja',amarillo:'amarilla',morado:'morada'};
 const col=(c,sh)=>sh==='estrella'?(FEM[c.n]||c.n):c.n;
+/* Colores y formas por separado: en «Colores» todas las figuras son círculos; en «Formas» todas son del mismo color */
+function genColor(l){const cs=shuf(COLORS).slice(0,nOpts(l));return{key:cs[0].n,q:`toca ${cs[0].n}`,ord:1,opts:cs.map(c=>({h:shapeSVG('círculo',c.h,1),t:c.n}))}}
+function genForma(l){const ss=shuf(SHAPES).slice(0,nOpts(l));return{key:ss[0],q:`toca ${ss[0]}`,ord:1,opts:ss.map(x=>({h:shapeSVG(x,'#868E96',1),t:x}))}}
 function genShape(l){
  if(l===1){const cs=shuf(COLORS);return{key:cs[0].n,q:`toca ${cs[0].n}`,ord:1,opts:cs.map(c=>({h:shapeSVG('círculo',c.h,1),t:c.n}))}}
  const sh=pick(SHAPES),co=pick(COLORS),big=l===3?Math.random()<.5:true;
@@ -219,15 +222,15 @@ function genFrase(l){const it=pick(FR_BUILD),ph=x=>[x.qui,x.que,l===3&&x.don?x.d
 /* ---------- 6. CATÁLOGO DE ACTIVIDADES ---------- */
 const ACTS={
  voc:[{id:'queEs',t:'¿Qué es?',k:'mirar',gen:genQueEs},{id:'paraQue',t:'¿Para qué sirve?',k:'cuchara',gen:genFun},
-  {id:'grupos',t:'¿Dónde va?',k:'comida',gen:genCat},{id:'rutinas',t:'Rutinas',k:'cepillo_de_dientes',type:'order',items:RUT},{id:'banco',t:'Mis cosas',k:'caja',type:'bank'}],
+  {id:'grupos',t:'¿Dónde lo encontramos?',k:'comida',gen:genCat},{id:'rutinas',t:'Rutinas',k:'cepillo_de_dientes',type:'order',items:RUT},{id:'banco',t:'Mis cosas',k:'caja',type:'bank'}],
  inf:[{id:'lam',t:'Láminas',k:'pensar',items:INF_LAM},{id:'ce',t:'¿Qué pasa?',k:'explotar',items:INF_CE},{id:'need',t:'¿Qué necesita?',k:'necesita',items:INF_NEED},
   {id:'emo',t:'¿Cómo se siente?',k:'contento',items:INF_EMO},{id:'hist',t:'Historias',k:'cuento',items:INF_HIST}],
  fra:[{id:'build',t:'Construye la frase',k:'frase',type:'build',items:FR_BUILD},{id:'frase',t:'¿Qué frase es?',k:'mirar',gen:genFrase},
   {id:'ord',t:'Ordena la frase',k:'ordena',type:'order',items:FR_ORD},{id:'comp',t:'¿Qué falta?',k:'falta',items:FR_COMP},
   {id:'trans',t:'NO y preguntas',k:'no',items:FR_TRANS},{id:'con',t:'Une frases',k:'y',items:FR_CON}],
- con:[{id:'formas',t:'Colores y formas',k:'formas',gen:genShape},{id:'contr',t:'Contrarios',k:'contrario',gen:genOpp},
+ con:[{id:'colores',t:'Colores',k:'rojo',gen:genColor},{id:'formas',t:'Formas',k:'formas',gen:genForma},{id:'contr',t:'Contrarios',k:'contrario',gen:genOpp},
   {id:'cant',t:'Cantidad',k:'más',gen:genQty},{id:'pos',t:'¿Dónde está?',k:'dentro',gen:genPos},
-  {id:'odd',t:'¿Cuál no va?',k:'cuál',items:CON_ODD},{id:'tiempo',t:'El tiempo',k:'cuándo',items:CON_TIME,gen:genTime}],
+  {id:'odd',t:'¿Cuál no es del grupo?',k:'cuál',items:CON_ODD},{id:'tiempo',t:'El tiempo',k:'cuándo',items:CON_TIME,gen:genTime}],
  pra:[{id:'sit',t:'¿Qué hago?',k:'pensar',items:PRA_SIT},{id:'turn',t:'¿Qué dices?',k:'conversar',items:PRA_TURN},
   {id:'int',t:'¿Para qué habla?',k:'hablar',items:PRA_INT},{id:'pol',t:'Palabras amables',k:'gracias',items:PRA_POL}]};
 const FONDOS=[['auto','Automático','linear-gradient(135deg,#F4F8FC 50%,#13171f 50%)'],['blanco','Blanco','#ffffff'],['crema','Crema','#FFF4DC'],['azul','Azul suave','#E3F0FF'],['verde','Verde suave','#E2F5E6'],['rosa','Rosa suave','#FDE8EF'],['gris','Gris','#E6E8EC'],['oscuro','Oscuro','#13171f']];
@@ -327,11 +330,12 @@ function vPlay(){const it=S.items[S.i],a=AREAS.find(z=>z.id===S.a),p=prof();setA
 const LS=src=>(typeof LAM2!=='undefined'&&LAM2[src])||src;
 const pan=x=>typeof x==='string'?x:(x.c||'');
 function sceneHTML(sc){if(!sc)return'';
- if(sc.i)return`<div class="scn"><img class="lam" src="${LS(sc.i)}" alt="">${sc.c?strip(sc.c,'sm'):''}</div>`;
+ const im=sc.i?`<img class="lam" src="${LS(sc.i)}" alt="">`:'';
+ if(sc.i&&!sc.d)return`<div class="scn">${im}${sc.c?strip(sc.c,'sm'):''}</div>`;
  if(sc.k)return`<div class="scn">${strip(sc.k,'xl')}</div>`;
  if(sc.c)return`<div class="scn">${strip(sc.c,'md')}</div>`;
  if(sc.p)return`<div class="scn"><div class="pan">${sc.p.map((x,i)=>`<figure><span class="n">${i+1}</span>${typeof x==='object'&&x.i?`<img class="pimg" src="${LS(x.i)}" alt="">`:''}${pan(x)?strip(pan(x),'sm'):''}</figure>`).join('<span class="arr" aria-hidden="true">➜</span>')}</div></div>`;
- if(sc.d)return`<div class="scn"><div class="dlg">${sc.d.map((x,i)=>`<div class="say ${i%2?'r':'l'}">${card({key:x[0],label:T(x[0])},'sm')}<div class="sb">${x[1]==='…'?'<span class="dots3">…</span>':strip(x[1],'sm')}</div></div>`).join('')}</div></div>`;
+ if(sc.d)return`<div class="scn">${im}<div class="dlg">${sc.d.map((x,i)=>`<div class="say ${i%2?'r':'l'}">${card({key:x[0],label:T(x[0])},'sm')}<div class="sb">${x[1]==='…'?'<span class="dots3">…</span>':strip(x[1],'sm')}</div></div>`).join('')}</div></div>`;
  if(sc.s)return`<div class="scn">${strip(sc.s,'md')}</div>`;
  return''}
 function sceneParts(sc){const r=app.querySelector('.scn');if(!sc||!r)return[];
@@ -403,7 +407,7 @@ function drawBuild(it,a){const B=S.b;
 function playOrder(it,head,a,p){const lg=lang(),trT=t=>lg==='es'?t.split(' / '):T(t,lg).split(' / ').map(x=>RAW+x);
  const ref=trT(it.toks.join(' / ')),alts=it.alt.map(x=>trT(x).join(' / ')),n=ref.length;let bank=shuf([...Array(n).keys()]);
  if(n>1&&bank.every((v,i)=>v===i))bank.push(bank.shift());
-  S.ord={toks:ref,ref,alts,bank,slots:Array(n).fill(null),fix:Array(n).fill(false),ghost:S.sup===1};
+  S.ord={toks:ref,ref,alts,bank,slots:Array(n).fill(null),fix:Array(n).fill(false),ghost:S.sup===1,guide:(p.set.guia||'nivel1')==='siempre'||((p.set.guia||'nivel1')==='nivel1'&&S.sup===1)};
  if(S.sup===2&&n>3){S.ord.slots[0]=0;S.ord.fix[0]=true;S.ord.bank=bank.filter(x=>x!==0)}
  const q=it.q?'ordena '+it.q:'ordena la frase';
  app.innerHTML=`${head}<div class="stage"><div class="prompt">${ch(a.ch,'calm')}${bubble(q)}</div><div><div class="line" id="line"></div><div class="tray"><div class="bank" id="bank"></div></div></div></div>`;
@@ -411,10 +415,13 @@ function playOrder(it,head,a,p){const lg=lang(),trT=t=>lg==='es'?t.split(' / '):
 const tileH=t=>strip(t,'sm');
 function drawOrder(it,a){const O=S.ord,line=$('#line'),bank=$('#bank');
  line.innerHTML=O.slots.map((v,i)=>v===null?`<div class="slot" data-s="${i}"><span class="num">${i+1}</span>${O.ghost?`<span class="ghost">${tileH(O.toks[i])}</span>`:''}</div>`:`<div class="slot" data-s="${i}"><button class="tile scan ${O.fix[i]?'fix':''}" data-from="s" data-i="${i}" ${O.fix[i]||S.solved?'disabled':''}>${tileH(O.toks[v])}</button></div>`).join('');
- bank.innerHTML=O.bank.map((v,j)=>`<button class="tile scan" data-from="b" data-i="${j}" ${S.solved?'disabled':''}>${tileH(O.toks[v])}</button>`).join('');
+ /* autoguiado: solo se puede tocar la pieza que va en el siguiente hueco; las demás quedan apagadas */
+ const G=O.guide&&!S.solved,nx=O.slots.indexOf(null),okJ=G?O.bank.findIndex(v=>O.toks[v]===O.ref[nx]):-1;
+ if(G){line.querySelectorAll('.tile').forEach(t=>t.disabled=true);const ns=line.querySelector(`[data-s="${nx}"]`);if(ns)ns.classList.add('next')}
+ bank.innerHTML=O.bank.map((v,j)=>`<button class="tile scan ${G?(j===okJ?'hint':'off'):''}" data-from="b" data-i="${j}" ${S.solved||(G&&j!==okJ)?'disabled':''}>${tileH(O.toks[v])}</button>`).join('');
  [...app.querySelectorAll('.tile:not(:disabled)')].forEach(t=>bindTile(t,it,a));scanReset()}
 function place(fromBank,idx,slot){const O=S.ord;
- if(fromBank){const v=O.bank[idx];if(slot==null)slot=O.slots.indexOf(null);if(slot<0||O.fix[slot])return;if(O.slots[slot]!==null)O.bank.push(O.slots[slot]);O.slots[slot]=v;O.bank.splice(idx,1);speak(say(O.toks[v]))}
+ if(fromBank){const v=O.bank[idx];if(slot==null||O.guide)slot=O.slots.indexOf(null);if(slot<0||O.fix[slot])return;if(O.slots[slot]!==null)O.bank.push(O.slots[slot]);O.slots[slot]=v;O.bank.splice(idx,1);speak(say(O.toks[v]))}
  else{if(O.fix[idx])return;if(slot!=null&&slot!==idx&&!O.fix[slot]){const t=O.slots[slot];O.slots[slot]=O.slots[idx];O.slots[idx]=t}else if(slot==null){O.bank.push(O.slots[idx]);O.slots[idx]=null}}}
 function bindTile(t,it,a){let sx,sy,drag=null,moved=false;const fromBank=t.dataset.from==='b',idx=+t.dataset.i;
  t.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;moved=false;try{t.setPointerCapture(e.pointerId)}catch(_){}});
@@ -519,6 +526,8 @@ function drawPanel(){const p=prof(),S2=p?.set||{};
   <div class="row"><label for="sPause">Pausa entre la pregunta y las opciones</label><input type="range" id="sPause" min="0" max="3000" step="250" value="${S2.pause??450}"><output id="vPause">${((S2.pause??450)/1000).toLocaleString('es',{maximumFractionDigits:2})} s</output></div>
   ${hasTTS?'':'<p class="note">Este navegador no ofrece voz sintetizada.</p>'}
   <div class="row">Ítems por ronda <span class="seg">${[4,5,6,8].map(v=>`<button class="pb ${S2.n===v?'sel':''}" data-n="${v}">${v}</button>`).join('')}</span></div>
+  <div class="row">Ordena la frase · modo autoguiado <span class="seg">${[['nunca','Nunca'],['nivel1','Solo en nivel 1'],['siempre','Siempre']].map(([v,t])=>`<button class="pb ${(S2.guia||'nivel1')===v?'sel':''}" data-guia="${v}">${t}</button>`).join('')}</span></div>
+  <p class="note">En modo autoguiado solo se enciende la pieza que va en el siguiente hueco; las demás no se pueden tocar, así no se acierta por azar.</p>
   </section><section><h2>Pantalla · ${esc(p.name)}</h2>
   <div class="row">Color de fondo <span class="seg sw-row">${FONDOS.map(([v,t,c])=>`<button class="pb sw-b ${(S2.fondo||'auto')===v?'sel':''}" data-fondo="${v}" aria-pressed="${(S2.fondo||'auto')===v}"><span class="sw" style="background:${c}"></span>${t}</button>`).join('')}</span></div>
   <div class="row"><label><input type="checkbox" id="sHc" ${S2.hc?'checked':''}> Alto contraste (fondo negro, bordes blancos gruesos y resaltado amarillo) para baja visión</label></div>
@@ -562,6 +571,7 @@ function bindPanel(){const p=prof(),on=(id,ev,f)=>{const el=$(id);if(el)el[ev]=f
  panel.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{p.set.n=+b.dataset.n;save();drawPanel()});
  panel.querySelectorAll('[data-sm]').forEach(b=>b.onclick=()=>{p.set.scanMs=+b.dataset.sm;save();drawPanel()});
  panel.querySelectorAll('[data-dw]').forEach(b=>b.onclick=()=>{p.set.dwellMs=+b.dataset.dw;save();drawPanel()});
+ panel.querySelectorAll('[data-guia]').forEach(b=>b.onclick=()=>{p.set.guia=b.dataset.guia;save();drawPanel()});
  panel.querySelectorAll('[data-fondo]').forEach(b=>b.onclick=()=>{p.set.fondo=b.dataset.fondo;save();header();drawPanel()});
  {const h=$('#sHc');if(h)h.onchange=()=>{p.set.hc=h.checked;save();header();drawPanel()}}
  panel.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{p.set.lang=b.dataset.lang;save();drawPanel()});
